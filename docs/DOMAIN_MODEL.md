@@ -24,7 +24,7 @@ User
       ├── 0..* Tags
       ├── 0..1 Summary   (AI)
       ├── 0..* Notes     (user)
-      └── 1..* Claims
+      └── 0..* Claims
            ├── Risk level
            └── 0..* Evaluations      (history; newest shown by default)
                 ├── Verdict
@@ -39,7 +39,7 @@ User
  └── Routine ─────────── ordered 1..* Habits
 ```
 
-*Before M1 implementation, confirm:* a Discovery with no Claims at all is possible only while it is waiting to be processed, or when processing failed or was skipped. A Discovery that was processed successfully but yields no checkable assertion, such as a pure opinion, has zero Claims and no Evaluation. *(assumption)*
+A Discovery can have zero Claims: while it waits to be processed, when processing failed or was skipped, and when it was processed successfully but makes no checkable claim, such as a pure opinion. In that last case it has no Evaluation; the AI never invents a Claim (confirmed 2026-12-04).
 
 ## Lifecycles
 
