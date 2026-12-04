@@ -19,7 +19,17 @@ import {
 export * from "./categories-and-tags";
 export * from "./sources";
 
-export type LibraryDependencies = { db: Database; clock: Clock };
+export type LibraryDependencies = {
+  db: Database;
+  clock: Clock;
+  /**
+   * Called inside the transaction that creates a Discovery, so work that must
+   * exist with it (its processing steps) is created atomically. Library does not
+   * know what it does: the application wires it (ARCHITECTURE, principle 1).
+   */
+  onDiscoveryCreated?:
+    ((tx: Database, created: { userId: string; discoveryId: string }) => Promise<void>) | undefined;
+};
 
 export const LIMITS = {
   textLength: 10_000,
@@ -77,7 +87,7 @@ function captureFailure(error: z.ZodError): CaptureFailure {
  * idempotency key again returns the Discovery already created.
  */
 export async function captureText(
-  { db, clock }: LibraryDependencies,
+  { db, clock, onDiscoveryCreated }: LibraryDependencies,
   userId: string,
   input: TextCaptureInput
 ): Promise<CaptureResult> {
@@ -157,6 +167,7 @@ export async function captureText(
         updatedAt: now,
       });
     }
+    await onDiscoveryCreated?.(tx, { userId, discoveryId });
     return { ok: true, discoveryId, created: true };
   });
 }
@@ -206,6 +217,7 @@ const summaryColumns = {
   categoryIsUncategorized: categories.isUncategorized,
   sourceId: discoveries.sourceId,
   sourceName: sources.name,
+  summary: discoveries.summary,
 };
 
 type SummaryRow = {
@@ -219,6 +231,7 @@ type SummaryRow = {
   categoryIsUncategorized: boolean;
   sourceId: string | null;
   sourceName: string | null;
+  summary: string | null;
 };
 
 function toSummary(row: SummaryRow): DiscoverySummary {
@@ -286,6 +299,8 @@ export async function listDiscoveries(
 export type Note = { id: string; text: string; createdAt: Date; updatedAt: Date };
 
 export type Discovery = DiscoverySummary & {
+  /** AI-written; null until the Summary step completes. */
+  summary: string | null;
   source: Source | null;
   notes: Note[];
   /** Trimmed and lower-cased, alphabetical. */
@@ -327,6 +342,7 @@ export async function getDiscovery(
 
   return {
     ...toSummary(row),
+    summary: row.summary,
     source: source ?? null,
     notes: noteRows,
     tags: await tagsOf({ db }, userId, discoveryId),
@@ -444,4 +460,23 @@ export async function deleteNote(
     .where(and(eq(notes.userId, userId), eq(notes.id, noteId)))
     .returning({ id: notes.id });
   return deleted.length > 0;
+}
+
+/**
+ * Stores the AI-written Summary of one of the user's Discoveries. Pass a
+ * transaction as `db` to save it together with the step that produced it.
+ * Returns false if the Discovery no longer exists.
+ */
+export async function saveSummary(
+  { db }: Pick<LibraryDependencies, "db">,
+  userId: string,
+  discoveryId: string,
+  summary: string
+): Promise<boolean> {
+  const updated = await db
+    .update(discoveries)
+    .set({ summary })
+    .where(and(eq(discoveries.userId, userId), eq(discoveries.id, discoveryId)))
+    .returning({ id: discoveries.id });
+  return updated.length > 0;
 }

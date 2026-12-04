@@ -1,11 +1,29 @@
 <script lang="ts">
   import LocalDate from "#lib/components/LocalDate.svelte";
+  import StatusIcon from "#lib/components/StatusIcon.svelte";
+  import { reasonMessage, STATUS_LABELS, STEP_LABELS } from "#lib/processing-wording.ts";
+  import { invalidate } from "$app/navigation";
   import { resolve } from "$app/paths";
   import type { PageProps } from "./$types";
 
   let { data, form }: PageProps = $props();
   let discovery = $derived(data.discovery);
   let here = $derived(resolve("/(app)/discoveries/[id]", { id: discovery.id }));
+  let processing = $derived(data.processing);
+  let stepsByKind = $derived(
+    Object.fromEntries((processing?.steps ?? []).map((step) => [step.kind, step]))
+  );
+  let summaryStep = $derived(stepsByKind["summary"]);
+  let active = $derived(processing?.status === "pending" || processing?.status === "running");
+
+  // While something is waiting or running, refresh the status every 5 s without a full reload.
+  $effect(() => {
+    if (!active) return;
+    const timer = setInterval(() => void invalidate("app:processing"), 5000);
+    return () => {
+      clearInterval(timer);
+    };
+  });
 </script>
 
 <svelte:head>
@@ -56,6 +74,37 @@
     </a>
   {/if}
 </section>
+
+<section aria-labelledby="summary-title">
+  <h2 id="summary-title">Summary</h2>
+  {#if discovery.summary}
+    <div class="panel ai">
+      <p class="ai-label"><span class="ai-badge" aria-hidden="true">✦</span> AI</p>
+      <p class="text">{discovery.summary}</p>
+    </div>
+  {:else if summaryStep}
+    {@render stepStatus(summaryStep)}
+  {/if}
+</section>
+
+{#snippet stepStatus(step: NonNullable<typeof summaryStep>)}
+  <div class="step-status">
+    <p class="status-line">
+      <StatusIcon status={step.status} />
+      <span>{STATUS_LABELS[step.status]}</span>
+    </p>
+    {#if step.status === "failed" || step.status === "skipped"}
+      <p class="hint">{reasonMessage(step.reason)}</p>
+      <form method="POST" action="?/retry" class="step-actions">
+        <input type="hidden" name="step" value={step.kind} />
+        {#if step.reason === "ai_off"}
+          <a href={resolve("/(app)/settings")}>Turn on in Settings</a>
+        {/if}
+        <button class="small" type="submit">Retry</button>
+      </form>
+    {/if}
+  </div>
+{/snippet}
 
 {#if data.confirmDelete}
   <section class="panel confirm" aria-labelledby="confirm-title">
@@ -182,7 +231,83 @@
   </section>
 {/if}
 
+{#if processing}
+  <section aria-labelledby="processing-title">
+    <details open={processing.status !== "completed"}>
+      <summary>
+        <h2 id="processing-title">Processing</h2>
+        <span class="status-line" aria-live="polite">
+          <StatusIcon status={processing.status} />
+          {STATUS_LABELS[processing.status]}
+        </span>
+      </summary>
+      <ul class="steps">
+        {#each processing.steps as step (step.kind)}
+          <li>
+            <strong>{STEP_LABELS[step.kind]}</strong>
+            {@render stepStatus(step)}
+          </li>
+        {/each}
+      </ul>
+    </details>
+  </section>
+{/if}
+
 <style>
+  .small {
+    padding: 0.25rem 1rem;
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+  .ai {
+    border-left: 4px solid var(--accent);
+  }
+  .ai-label {
+    margin: 0 0 0.25rem;
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+  }
+  .ai-badge {
+    color: var(--accent);
+  }
+  .status-line {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0;
+    font-weight: 600;
+  }
+  .step-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+    margin-top: 0.5rem;
+  }
+  details summary {
+    display: flex;
+    align-items: baseline;
+    gap: 1rem;
+    cursor: pointer;
+    min-height: 44px;
+  }
+  details summary h2 {
+    margin: 2rem 0 0;
+  }
+  .steps {
+    list-style: none;
+    padding: 0;
+  }
+  .steps li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--border);
+  }
   .label {
     font-size: 0.9rem;
     text-transform: uppercase;

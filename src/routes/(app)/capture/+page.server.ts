@@ -9,6 +9,8 @@ import {
   SOURCE_LIMITS,
   type CaptureFailure,
 } from "#lib/server/library/index.ts";
+import { log } from "#lib/server/log.ts";
+import { queueDiscovery } from "#lib/server/processing/index.ts";
 import { fail, redirect } from "@sveltejs/kit";
 import type { Actions, PageServerLoad } from "./$types";
 
@@ -77,9 +79,19 @@ export const actions: Actions = {
       return fail(400, { message: messages.url_not_yet, ...typed });
     }
 
-    const { db, clock } = await getApp();
-    const result = await captureText({ db, clock }, user.id, { ...input, source });
+    const { library, clock, queue } = await getApp();
+    const result = await captureText(library, user.id, { ...input, source });
     if (!result.ok) return fail(400, { message: messages[result.reason], ...typed });
+    if (result.created && result.discoveryId) {
+      // The Discovery is saved; if queuing fails, the worker's sweep queues it later.
+      await queueDiscovery({ db: library.db, clock, queue }, user.id, result.discoveryId).catch(
+        (error: unknown) => {
+          log.error("capture.queue_failed", {
+            category: error instanceof Error ? error.name : "unknown",
+          });
+        }
+      );
+    }
     // A replayed form whose Discovery was deleted since: nothing to show.
     if (result.discoveryId === null) redirect(303, "/library");
     redirect(303, `/discoveries/${result.discoveryId}?captured`);

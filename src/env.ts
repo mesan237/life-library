@@ -18,4 +18,17 @@ export const variables = defineEnvVars({
     description: "Public origin of the app, e.g. https://example.com",
     schema: z.url(),
   },
+  AI_MODEL: {
+    description:
+      "Model for every AI task as provider:model, e.g. google:gemini-2.5-flash-lite or anthropic:claude-haiku-5-5. fake:echo is a stand-in for local development (PGlite only). Needed by the web app only with a PGlite database, where it also runs the worker",
+    schema: z.string().optional(),
+  },
+  GOOGLE_GENERATIVE_AI_API_KEY: {
+    description: "Gemini API key (development), when AI_MODEL starts with google:",
+    schema: z.string().optional(),
+  },
+  ANTHROPIC_API_KEY: {
+    description: "Anthropic API key (beta), when AI_MODEL starts with anthropic:",
+    schema: z.string().optional(),
+  },
 });

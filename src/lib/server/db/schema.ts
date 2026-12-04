@@ -9,6 +9,8 @@ import {
   check,
   foreignKey,
   index,
+  integer,
+  numeric,
   pgTable,
   primaryKey,
   text,
@@ -201,6 +203,8 @@ export const discoveries = pgTable(
     sourceId: text(),
     /** AI-written text, for Discoveries extracted from a Source. Manual Discoveries show their Capture's text. */
     aiText: text(),
+    /** AI-written Summary (AI spec §3.4), saved by the Summary step. */
+    summary: text(),
     reviewStatus: text({ enum: ["unreviewed", "kept", "archived"] })
       .notNull()
       .default("unreviewed"),
@@ -289,5 +293,69 @@ export const discoveryTags = pgTable(
       foreignColumns: [tags.id, tags.userId],
     }).onDelete("cascade"),
     index().on(table.tagId),
+  ]
+);
+
+// AI gateway -----------------------------------------------------------------
+
+/** One row per model call, successful or not (AI spec §1, Metering). Never holds prompt or response text. */
+export const aiUsage = pgTable(
+  "ai_usage",
+  {
+    id: text().primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    task: text().notNull(),
+    model: text().notNull(),
+    inputTokens: integer().notNull(),
+    /** Includes reasoning tokens. */
+    outputTokens: integer().notNull(),
+    costUsd: numeric({ precision: 12, scale: 8, mode: "number" }).notNull(),
+    /** "ok" or a reason code (AI spec §4). */
+    outcome: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (table) => [index().on(table.userId, table.createdAt)]
+);
+
+// Processing module ------------------------------------------------------------
+
+export const STEP_KINDS = ["summary"] as const;
+export const STEP_STATUSES = ["pending", "running", "completed", "failed", "skipped"] as const;
+
+/** One row per processing step of a Discovery (M1 spec, "Processing steps and statuses"). */
+export const processingSteps = pgTable(
+  "processing_steps",
+  {
+    id: text().primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    discoveryId: text().notNull(),
+    kind: text({ enum: STEP_KINDS }).notNull(),
+    status: text({ enum: STEP_STATUSES }).notNull().default("pending"),
+    /** Why the step failed or was skipped, or why its last attempt failed (AI spec §4). */
+    reason: text(),
+    /** Automatic retries used so far after a transient error. */
+    retries: integer().notNull().default(0),
+    /** A pending step is not run before this time (retry backoff). */
+    nextAttemptAt: timestamp({ withTimezone: true }).notNull(),
+    promptVersion: text(),
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+    updatedAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (table) => [
+    unique().on(table.discoveryId, table.kind),
+    foreignKey({
+      columns: [table.discoveryId, table.userId],
+      foreignColumns: [discoveries.id, discoveries.userId],
+    }).onDelete("cascade"),
+    index().on(table.status, table.nextAttemptAt),
+    check("processing_steps_kind_check", sql`${table.kind} in ('summary')`),
+    check(
+      "processing_steps_status_check",
+      sql`${table.status} in ('pending', 'running', 'completed', 'failed', 'skipped')`
+    ),
   ]
 );

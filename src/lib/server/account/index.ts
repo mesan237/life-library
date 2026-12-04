@@ -150,3 +150,17 @@ export async function getSettings(db: Database, userId: string): Promise<Setting
     .where(eq(users.id, userId));
   return row ?? null;
 }
+
+/** Saves the user's settings (stories 8–10). Returns false if the user does not exist. */
+export async function updateSettings(
+  db: Database,
+  userId: string,
+  settings: Settings
+): Promise<boolean> {
+  const updated = await db
+    .update(users)
+    .set({ ...settings, updatedAt: new Date() })
+    .where(eq(users.id, userId))
+    .returning({ id: users.id });
+  return updated.length > 0;
+}

@@ -1,17 +1,43 @@
 // Worker process entry point: `npm run worker`. Runs beside the web process (ADR 0003).
+import { createModelProvider, parseModelConfig } from "../lib/server/ai";
+import { systemClock } from "../lib/server/clock";
+import { connectDatabase } from "../lib/server/db";
 import { log } from "../lib/server/log";
+import { bossQueue, registerProcessingWorker } from "../lib/server/processing/queue";
 import { startWorker } from "./start-worker";
 
 const connectionString = process.env["DATABASE_URL"];
 if (!connectionString) {
   throw new Error("DATABASE_URL is not set");
 }
+if (connectionString.startsWith("pglite:")) {
+  throw new Error("The worker needs Postgres. With PGlite, the web app runs the worker itself.");
+}
 
+const models = parseModelConfig(process.env["AI_MODEL"]);
+const provider = createModelProvider(
+  models,
+  {
+    googleApiKey: process.env["GOOGLE_GENERATIVE_AI_API_KEY"],
+    anthropicApiKey: process.env["ANTHROPIC_API_KEY"],
+  },
+  { allowFake: false }
+);
+
+const { db, close } = await connectDatabase(connectionString);
 const boss = await startWorker({ connectionString });
+await registerProcessingWorker(boss, {
+  db,
+  clock: systemClock,
+  provider,
+  models,
+  queue: bossQueue(boss),
+});
 
 async function shutdown(signal: string) {
   log.info("worker.stopping", { signal });
   await boss.stop({ graceful: true });
+  await close();
   process.exit(0);
 }
 

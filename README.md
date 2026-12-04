@@ -24,7 +24,9 @@ A knowledge and lifestyle improvement app. People capture useful discoveries fro
 
 Requires Node 22. The stack is SvelteKit, Postgres and pg-boss on Fly.io ([ADR 0003](docs/adr/0003-sveltekit-typescript-postgres-on-fly.md)).
 
-Copy `.env.example` to `.env` first. Without a Postgres server, set `DATABASE_URL=pglite:./.data/dev`: the web app then keeps its data in a local PGlite folder (the worker still needs Postgres). Stop the dev server before running `npm run invite` against the same folder.
+Copy `.env.example` to `.env` first. Without a Postgres server, set `DATABASE_URL=pglite:./.data/dev`: the web app then keeps its data in a local PGlite folder and runs the background worker itself, since a PGlite folder cannot be shared between processes. Stop the dev server before running `npm run invite` against the same folder.
+
+AI processing needs `AI_MODEL`. With PGlite, `AI_MODEL=fake:echo` gives a stand-in that needs no API key and writes a placeholder Summary. For real output use `google:gemini-2.5-flash-lite` with `GOOGLE_GENERATIVE_AI_API_KEY` (free tier, development only: Google may use free-tier content, so use your own data only), or `anthropic:claude-haiku-5-5` with `ANTHROPIC_API_KEY`.
 
 ```sh
 npm install
@@ -48,4 +50,4 @@ After changing `src/lib/server/db/schema.ts`, run `npm run db:generate` to creat
 
 ### Tests
 
-Integration tests run against PGlite, an in-memory Postgres: each test file creates a fresh database with the real migrations applied (`createTestDatabase`). Ports to the outside world (the Clock today; the model provider, content fetcher, evidence search and mailer later) each have a fake for tests.
+Integration tests run against PGlite, an in-memory Postgres: each test file creates a fresh database with the real migrations applied (`createTestDatabase`). Ports to the outside world (the Clock and the model provider today; the content fetcher, evidence search and mailer later) each have a fake for tests.

@@ -1,4 +1,5 @@
 import { mkdirSync } from "node:fs";
+import type { PGlite } from "@electric-sql/pglite";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { drizzle as drizzlePostgres } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -16,9 +17,12 @@ export const MIGRATIONS_FOLDER = "drizzle";
  * with the web process, so `pglite:` is for the web app only. PGlite is loaded
  * lazily because it is a development dependency, absent in production.
  */
-export async function connectDatabase(
-  url: string
-): Promise<{ db: Database; close: () => Promise<void> }> {
+export async function connectDatabase(url: string): Promise<{
+  db: Database;
+  close: () => Promise<void>;
+  /** The PGlite client, for pg-boss to share; absent with real Postgres. */
+  pglite?: PGlite;
+}> {
   if (url.startsWith("pglite:")) {
     const [{ PGlite }, { unaccent }, { drizzle: drizzlePglite }, { migrate: migratePglite }] =
       await Promise.all([
@@ -32,7 +36,7 @@ export async function connectDatabase(
     const client = new PGlite(folder, { extensions: { unaccent } });
     const db = drizzlePglite(client, { schema, casing: "snake_case" });
     await migratePglite(db, { migrationsFolder: MIGRATIONS_FOLDER });
-    return { db, close: () => client.close() };
+    return { db, close: () => client.close(), pglite: client };
   }
   const client = postgres(url);
   return {
