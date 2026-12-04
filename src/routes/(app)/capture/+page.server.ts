@@ -1,3 +1,4 @@
+import { formText } from "#lib/server/forms.ts";
 import { randomUUID } from "node:crypto";
 import { getApp, requireUser } from "#lib/server/app.ts";
 import { captureText, isSingleUrl, type CaptureFailure } from "#lib/server/library/index.ts";
@@ -24,14 +25,10 @@ export const actions: Actions = {
   default: async ({ locals, request }) => {
     const user = requireUser(locals);
     const form = await request.formData();
-    const field = (name: string) => {
-      const value = form.get(name);
-      return typeof value === "string" ? value : "";
-    };
     const input = {
-      text: field("text"),
-      note: field("note"),
-      idempotencyKey: field("idempotencyKey"),
+      text: formText(form, "text"),
+      note: formText(form, "note"),
+      idempotencyKey: formText(form, "idempotencyKey"),
     };
 
     if (isSingleUrl(input.text)) {
@@ -41,6 +38,8 @@ export const actions: Actions = {
     const { db, clock } = await getApp();
     const result = await captureText({ db, clock }, user.id, input);
     if (!result.ok) return fail(400, { message: messages[result.reason], ...input });
+    // A replayed form whose Discovery was deleted since: nothing to show.
+    if (result.discoveryId === null) redirect(303, "/library");
     redirect(303, `/discoveries/${result.discoveryId}?captured`);
   },
 };

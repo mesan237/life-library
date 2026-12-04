@@ -1,3 +1,4 @@
+import { formText } from "#lib/server/forms.ts";
 import { signUp, type SignUpFailure } from "#lib/server/account/index.ts";
 import { getApp } from "#lib/server/app.ts";
 import { fail, redirect } from "@sveltejs/kit";
@@ -17,15 +18,11 @@ const messages: Record<SignUpFailure, string> = {
 export const actions: Actions = {
   default: async ({ request }) => {
     const form = await request.formData();
-    const field = (name: string) => {
-      const value = form.get(name);
-      return typeof value === "string" ? value : "";
-    };
     const input = {
-      invitationCode: field("invitationCode"),
-      email: field("email"),
-      password: field("password"),
-      acceptedDisclosure: field("acceptedDisclosure") === "on",
+      invitationCode: formText(form, "invitationCode"),
+      email: formText(form, "email"),
+      password: formText(form, "password"),
+      acceptedDisclosure: formText(form, "acceptedDisclosure") === "on",
     };
 
     const { auth } = await getApp();
