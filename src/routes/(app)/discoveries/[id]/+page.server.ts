@@ -17,6 +17,7 @@ import {
   type NoteFailure,
   type ReviewStatus,
 } from "#lib/server/library/index.ts";
+import { getProcessing, retryStep } from "#lib/server/processing/index.ts";
 import { error, fail, redirect } from "@sveltejs/kit";
 import type { Actions, PageServerLoad } from "./$types";
 
@@ -32,7 +33,9 @@ const tagMessages: Record<TagFailure, string> = {
   tag_too_long: `Keep each Tag under ${String(TAG_LIMITS.nameLength)} characters.`,
 };
 
-export const load: PageServerLoad = async ({ locals, params, url }) => {
+export const load: PageServerLoad = async ({ locals, params, url, depends }) => {
+  // The page polls this while processing runs (UX spec §4).
+  depends("app:processing");
   const user = requireUser(locals);
   const { db } = await getApp();
   const discovery = await getDiscovery({ db }, user.id, params.id);
@@ -40,6 +43,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
   return {
     discovery,
     categories: await listCategories({ db }, user.id),
+    processing: await getProcessing({ db }, user.id, discovery.id),
     justCaptured: url.searchParams.has("captured"),
     confirmDelete: url.searchParams.has("delete"),
     editingNoteId: url.searchParams.get("editNote"),
@@ -89,6 +93,16 @@ export const actions: Actions = {
         editNoteId: noteId,
         editText: text,
       });
+    redirect(303, `/discoveries/${params.id}`);
+  },
+
+  retry: async ({ locals, params, request }) => {
+    const user = requireUser(locals);
+    const step = formText(await request.formData(), "step");
+    const { db, clock, queue } = await getApp();
+    const result = await retryStep({ db, clock, queue }, user.id, params.id, step);
+    if (!result.ok && result.reason === "not_found") error(404, "Discovery not found");
+    // A step that is no longer failed or skipped (another tab retried it) needs nothing.
     redirect(303, `/discoveries/${params.id}`);
   },
 

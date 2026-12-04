@@ -2,7 +2,7 @@
   import { resolve } from "$app/paths";
   import type { PageProps } from "./$types";
 
-  let { data }: PageProps = $props();
+  let { data, form }: PageProps = $props();
 </script>
 
 <svelte:head>
@@ -10,6 +10,39 @@
 </svelte:head>
 
 <h1>Settings</h1>
+
+{#if data.saved}<p class="toast" role="status">Settings saved.</p>{/if}
+{#if form?.message}<p class="error" role="alert">{form.message}</p>{/if}
+
+<form method="POST" action="?/save" class="panel">
+  <h2>AI processing</h2>
+  <p class="switch">
+    <input
+      type="checkbox"
+      id="ai-enabled"
+      name="aiEnabled"
+      checked={data.settings.aiEnabled}
+      aria-describedby="ai-hint"
+    />
+    <label for="ai-enabled">Process my Discoveries with AI</label>
+  </p>
+  <p id="ai-hint" class="hint">
+    Turning it off: new Discoveries won't be processed and nothing is sent to AI or search services.
+    Everything you've already got stays. When you turn AI back on, earlier Discoveries are processed
+    only if you retry them.
+  </p>
+
+  <label for="language">Language for AI text</label>
+  <select id="language" name="preferredLanguage">
+    <option value="en" selected={data.settings.preferredLanguage === "en"}>English</option>
+    <option value="fr" lang="fr" selected={data.settings.preferredLanguage === "fr"}>
+      Français
+    </option>
+  </select>
+  <p class="hint">Summaries and explanations are written in this language.</p>
+
+  <p><button type="submit">Save settings</button></p>
+</form>
 
 <section class="panel">
   <p>Signed in as <strong>{data.email}</strong></p>
@@ -19,3 +52,31 @@
 </section>
 
 <p><a href={resolve("/services")}>Services we use</a></p>
+
+<style>
+  h2 {
+    font-size: 1.1rem;
+    margin-top: 0;
+  }
+  .switch {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 44px;
+    margin: 0;
+  }
+  .switch input {
+    width: 1.5rem;
+    height: 1.5rem;
+    margin: 0;
+  }
+  .switch label {
+    margin: 0;
+  }
+  .toast {
+    background: var(--panel);
+    border-radius: 8px;
+    padding: 0.5rem 1rem;
+    font-weight: 600;
+  }
+</style>
