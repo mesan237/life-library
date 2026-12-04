@@ -1,0 +1,46 @@
+# Life Library: Product
+
+What the product is, who it is for, and the product decisions made so far. This is the source the PRD is written from. Terms in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md).
+
+## Vision
+
+Life Library helps people keep what they learn from everyday content, judge how well it holds up, and slowly turn a few chosen recommendations into lasting practices.
+
+Discovery process: Learn → Capture → Understand → Verify → Experiment → Integrate → Review.
+
+Principles: private by default, knowledge first and habits second, AI-assisted throughout, and the user always decides what gets adopted.
+
+## Confirmed decisions
+
+| # | Decision | Date |
+|---|----------|------|
+| P1 | **Audience: the app is distributed to the general public**, in Canada, Africa, and beyond, not limited to its developer. This replaces the "private single-user application" wording in the initial brief and has to be reported to Product HQ. | 2026-12-04 |
+| P2 | **Platform: a responsive web app installable as a PWA**, for both iOS and Android users. Known limitation: on iOS a PWA cannot appear in the system Share menu. | 2026-12-04 |
+| P3 | **One captured URL creates one Source and one or more Discoveries**, each holding its own Claims. AI creates the Discoveries automatically; the user can edit or delete them. | 2026-12-04 |
+| P4 | **M1 Evaluations use retrieved Evidence only**, with a fixed search budget per Claim. See [ADR 0001](adr/0001-evaluations-cite-only-retrieved-evidence.md). | 2026-12-04 |
+| P5 | **M1 sources with AI extraction**: web articles, YouTube videos that have captions, and PDFs. Any other URL is still saved as a Source with the user's notes and marked "content not retrievable". | 2026-12-04 |
+| P6 | **Spending happens in stages.** Development: free AI tier with the developer's own data only, plus free scholarly search APIs and free hosting tiers. Before the first tester is invited: a paid AI model whose terms rule out training on API data, under a hard cap of about USD 10 per month. The AI provider can be changed through configuration. | 2026-12-04 |
+| P7 | **Content may be French or English.** AI output follows the source's language or the user's preferred language. The interface is English only. | 2026-12-04 |
+| P8 | **Delivered as a hosted service** (SaaS), starting as an invitation-only private beta with no payments. Data is separated per user from the start. See [ADR 0002](adr/0002-hosted-multi-user-service.md). | 2026-12-04 |
+| P9 | **Each user has a monthly AI quota.** At the limit, no new AI work starts, but capture and every manual feature keep working. Pricing is decided before public launch. | 2026-12-04 |
+| P10 | **Privacy follows a GDPR / Quebec Law 25 baseline** for every user, wherever they are; target markets include Canada and African countries. Users can export all their data and delete their account, the third parties that process data are disclosed, and AI providers must not train on API data. The baseline is checked against African data-protection laws before public launch. | 2026-12-04 |
+| P11 | **AI processing is on by default**, disclosed at sign-up, and can be switched off per user. All manual features work with AI off. | 2026-12-04 |
+| P12 | **Health-risk policy.** Each Claim gets a risk level. *Low*: can be adopted normally. *Elevated* (supplements, diet changes, intense exercise): can be adopted only after the user acknowledges a "consult a health professional" warning. *High* (stopping medication, extreme fasting, treating a medical condition): cannot be adopted in the app, but stays readable. The app never presents itself as medical advice and never invents dosages. The final wording needs review by Product HQ and, ideally, by someone with a medical or legal background. | 2026-12-04 |
+| P13 | **Capture on mobile in M1.** iOS users paste links; Android users can capture from the system Share menu. A native wrapper with a share extension is a later-milestone option. | 2026-12-04 |
+| P14 | **Built for slow connections and low-end phones.** First load stays at or under about 200 KB of compressed JavaScript and is usable on 3G. Capture works offline: captures are stored on the device and sent when the connection returns. The rest of the app requires a connection. | 2026-12-04 |
+| P15 | **Sign-in uses email and password, or Google.** No SMS. Password reset works by email. | 2026-12-04 |
+| P16 | **A Discovery has two independent statuses.** Processing status: pending, running, completed, failed, or skipped. Review status, set only by the user: unreviewed, kept, or archived. Deletion is a separate, explicit user action and is not a status. | 2026-12-04 |
+| P17 | **Each Discovery has one Category and any number of Tags.** The Category comes from the user's own editable list, which starts with defaults. AI never creates a Category; when none fits, it uses "Uncategorized". | 2026-12-04 |
+| P18 | **Capturing a URL twice is detected per user.** URLs are compared after normalization, for example with tracking parameters removed. The user is told the URL was already captured and is linked to the existing Source; extraction does not run again unless the user chooses "re-extract". Different users never see each other's captures. | 2026-12-04 |
+| P19 | **Extraction proposes at most about 10 Discoveries per Source**, the most significant ones. "Find more" is a deliberate user action. | 2026-12-04 |
+| P20 | **A Source is optional** and can be a URL, a book, a person, or something else. Named Sources can be reused across Discoveries. | 2026-12-04 |
+| P21 | **AI processing does not depend on how a Discovery was captured.** Manual and URL Discoveries both get Claim extraction, Category and Tag suggestions, a Summary, and Evaluation, within the user's quota and only when AI is switched on. The user's original input is never changed. | 2026-12-04 |
+| P22 | **Verdicts are labels, not scores.** The five Verdicts are Well supported, Some support, Mixed, Not supported, and Insufficient evidence. Each comes with a plain-language explanation and the Evidence it used. No numeric confidence is shown. | 2026-12-04 |
+| P23 | **Every Claim is evaluated automatically** after extraction, within quota. Asking to evaluate again creates a new Evaluation and keeps the earlier ones as dated history. | 2026-12-04 |
+| P24 | **The Understand step in M1** means an AI Summary plus the user's Notes, displayed so the two are clearly distinguishable. | 2026-12-04 |
+| P25 | **Search in M1** is keyword search plus filters by Category, Tag, Source, Verdict, and review status. Semantic search waits for M3. | 2026-12-04 |
+| P26 | **M2 Practice model.** A Practice is either a Habit or an Action. Adopting a Habit starts a 21-day Experiment that ends in integrate, adjust, or drop. "Newly introduced" means "in an active Experiment", so the limit of 3 counts active Experiments, and Established Habits never count. Full vocabulary in [GLOSSARY.md](../GLOSSARY.md). | 2026-12-04 |
+
+## Open questions
+
+Questions still being discussed are tracked in the current grilling session and written here once answered.
