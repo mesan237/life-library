@@ -4,7 +4,16 @@
 // model (with plural names); invitations are ours. Per-user settings are extra
 // columns on users so they are created in the same transaction as the account.
 import { sql } from "drizzle-orm";
-import { boolean, check, index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  check,
+  foreignKey,
+  index,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+} from "drizzle-orm/pg-core";
 
 export const users = pgTable(
   "users",
@@ -89,3 +98,88 @@ export const invitations = pgTable("invitations", {
   usedAt: timestamp({ withTimezone: true }),
   usedByUserId: text().references(() => users.id, { onDelete: "set null" }),
 });
+
+// Library module ------------------------------------------------------------
+//
+// Ownership is enforced by the database as well as by queries: child rows
+// reference their parent together with user_id, so a row can only point at a
+// parent owned by the same user.
+
+/** The user's input exactly as entered (M1 spec, "Capture as a stored record"). Never updated. */
+export const captures = pgTable(
+  "captures",
+  {
+    id: text().primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: text({ enum: ["text", "url"] }).notNull(),
+    text: text(),
+    url: text(),
+    note: text(),
+    transcript: text(),
+    /** Client-generated, so a capture sent twice (offline retries) is stored once. */
+    idempotencyKey: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (table) => [
+    unique().on(table.userId, table.idempotencyKey),
+    unique().on(table.id, table.userId),
+    check("captures_kind_check", sql`${table.kind} in ('text', 'url')`),
+    check(
+      "captures_input_check",
+      sql`(${table.kind} = 'text' and ${table.text} is not null) or (${table.kind} = 'url' and ${table.url} is not null)`
+    ),
+  ]
+);
+
+export const discoveries = pgTable(
+  "discoveries",
+  {
+    id: text().primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    captureId: text().notNull(),
+    /** AI-written text, for Discoveries extracted from a Source. Manual Discoveries show their Capture's text. */
+    aiText: text(),
+    reviewStatus: text({ enum: ["unreviewed", "kept", "archived"] })
+      .notNull()
+      .default("unreviewed"),
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (table) => [
+    unique().on(table.id, table.userId),
+    foreignKey({
+      columns: [table.captureId, table.userId],
+      foreignColumns: [captures.id, captures.userId],
+    }),
+    index().on(table.userId, table.createdAt, table.id),
+    check(
+      "discoveries_review_status_check",
+      sql`${table.reviewStatus} in ('unreviewed', 'kept', 'archived')`
+    ),
+  ]
+);
+
+/** The user's own commentary on a Discovery, always kept apart from AI text. */
+export const notes = pgTable(
+  "notes",
+  {
+    id: text().primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    discoveryId: text().notNull(),
+    text: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+    updatedAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.discoveryId, table.userId],
+      foreignColumns: [discoveries.id, discoveries.userId],
+    }).onDelete("cascade"),
+    index().on(table.discoveryId),
+  ]
+);
