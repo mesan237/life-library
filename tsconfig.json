@@ -1,39 +1,33 @@
 {
   "$schema": "https://json.schemastore.org/tsconfig",
-  "display": "Matt Pocock Strict TypeScript Config",
+  "extends": "$app/tsconfig",
   "compilerOptions": {
-    /* Base Options - Recommended by Matt Pocock */
-    "esModuleInterop": true,
-    "skipLibCheck": true,
-    "target": "ES2022",
     "allowJs": true,
+    "checkJs": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true,
-    "moduleDetection": "force",
-    "isolatedModules": true,
-    "verbatimModuleSyntax": true,
-
-    /* Strictness - Maximum strictness recommended by Matt Pocock */
+    "skipLibCheck": true,
+    "sourceMap": true,
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,
     "noPropertyAccessFromIndexSignature": true,
     "noFallthroughCasesInSwitch": true,
-    "forceConsistentCasingInFileNames": true,
     "exactOptionalPropertyTypes": true,
-
-    /* For transpiling with TypeScript */
-    "module": "NodeNext",
-    "moduleResolution": "NodeNext",
-    "outDir": "dist",
-    "rootDir": "src",
-    "sourceMap": true,
-    "declaration": true,
-    "declarationMap": true,
-
-    /* For library/app development */
-    "lib": ["ES2022"],
-    "types": ["node"]
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "moduleDetection": "force",
+    "types": [
+      "node", "$app/types"
+    ]
   },
-  "include": ["src/**/*", "reset.d.ts"],
-  "exclude": ["node_modules", "dist"]
+  "include": [
+    "src",
+    "test",
+    "*"
+  ],
+  "exclude": [
+    "src/service-worker"
+  ]
 }

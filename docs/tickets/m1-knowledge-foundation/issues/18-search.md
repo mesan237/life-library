@@ -17,3 +17,7 @@ A user searches their library by keyword in French or English, accents ignored, 
 - [ ] Filters show as removable chips; matching words are highlighted; the empty state matches the UX spec.
 - [ ] Results are limited to the acting user, always.
 - [ ] Tests: stemming in both languages, accents, combined filters, isolation.
+
+## Comments
+
+**2026-12-04, from ticket 01:** Postgres's French stemmer (Snowball) handles regular endings but not irregular verbs: "dorment" stays "dorment", so "dormir" will not find "dort". Use regular forms for the stemming test (for example "enfants" finds "enfant"), and treat irregular forms as out of scope for M1 keyword search.

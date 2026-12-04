@@ -1,0 +1,5 @@
+build/
+.svelte-kit/
+drizzle/meta/
+package-lock.json
+docs/
