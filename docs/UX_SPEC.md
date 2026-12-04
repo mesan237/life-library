@@ -220,3 +220,5 @@ The Risk and medical wording needs Product HQ review, and ideally review by some
 8. **Sessions last 30 days**, renewed on use; reset links last 1 hour; passwords are at least 10 characters.
 9. **Account deletion is confirmed by typing DELETE.**
 10. **All wording in §4 and §5**, with the Risk and medical wording subject to Product HQ review.
+11. **Deleting a Note needs no confirmation.** Only deleting a Discovery asks, because it also deletes Claims, Evaluations and Notes (story 63).
+12. **Review status does not go back to Unreviewed.** A Discovery that is Kept or Archived can move between those two only.
