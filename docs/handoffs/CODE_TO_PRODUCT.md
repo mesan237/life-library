@@ -4,6 +4,34 @@ Reports from the repository side to Product HQ. Newest first.
 
 ---
 
+## 2026-12-04: M1 specification written
+
+### Needs approval
+
+**Health and evidence wording (P12).** Please review, ideally with someone with a medical or legal background:
+
+- the Risk level messages and the "not medical advice" notice ([UX spec §5.2–5.3](../UX_SPEC.md#5-wording));
+- the Verdict meanings shown to users ([UX spec §5.1](../UX_SPEC.md#51-verdicts)) and the rubric the AI uses to choose a Verdict ([AI spec §3.6](../AI_SPEC.md#36-assess_claim-evaluation-stage-2));
+- the Risk level definitions given to the AI ([AI spec §3.7](../AI_SPEC.md#37-risk-level-part-of-31-and-32)).
+
+P1 and P5 from earlier reports still await approval.
+
+### Completed
+
+- M1 spec, which also serves as the M1 PRD ([spec](../tickets/m1-knowledge-foundation/spec.md)), the [UX spec](../UX_SPEC.md) and the [AI spec](../AI_SPEC.md). The product owner confirmed every decision they add.
+- A Capture is now a stored record of exactly what the user entered, and a Discovery may have zero Claims ([GLOSSARY](../../GLOSSARY.md), [DOMAIN_MODEL](../DOMAIN_MODEL.md)).
+- Safety rules are enforced in code, not only in prompts: an uncertain Risk level is raised by one, and an Evaluation that mentions a dose not found in the Claim or its Evidence is rejected.
+
+### Tests
+
+No application code yet; nothing new to run.
+
+### Recommended next step
+
+Split M1 into implementation tickets. The first ticket sets up tooling: SvelteKit scaffold, lint fix, PGlite test harness and fakes.
+
+---
+
 ## 2026-12-04: Phase D, technology stack chosen
 
 ### Needs approval

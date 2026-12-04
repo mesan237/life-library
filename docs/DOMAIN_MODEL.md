@@ -15,12 +15,16 @@ User
  ├── Category        (user's own list; seeded with defaults; includes "Uncategorized")
  ├── Tag
  ├── Source          (URL, book, person, other; reusable)
+ ├── Capture         (verbatim user input; never modified)
+ │    ├── 0..1 Source      (URL Captures)
+ │    └── 0..* extraction runs   (URL Captures; first run, "find more", "re-extract")
  └── Discovery ───────── 0..1 Source
+      ├── 1 Capture      (the Capture it came from)
       ├── exactly 1 Category
       ├── 0..* Tags
       ├── 0..1 Summary   (AI)
       ├── 0..* Notes     (user)
-      └── 1..* Claims
+      └── 0..* Claims
            ├── Risk level
            └── 0..* Evaluations      (history; newest shown by default)
                 ├── Verdict
@@ -35,7 +39,7 @@ User
  └── Routine ─────────── ordered 1..* Habits
 ```
 
-*Before M1 implementation, confirm:* a Discovery with no Claims at all is possible only while it is waiting to be processed, or when processing failed or was skipped. A Discovery that was processed successfully but yields no checkable assertion, such as a pure opinion, has zero Claims and no Evaluation. *(assumption)*
+A Discovery can have zero Claims: while it waits to be processed, when processing failed or was skipped, and when it was processed successfully but makes no checkable claim, such as a pure opinion. In that last case it has no Evaluation; the AI never invents a Claim (confirmed 2026-12-04).
 
 ## Lifecycles
 
@@ -52,6 +56,10 @@ Review:      unreviewed ──► kept
 
 Neither status affects the other. Deletion is a separate, explicit user action, not a state.
 
+### Extraction run (URL Captures)
+
+An extraction run has the same statuses as a processing step: pending, running, completed, failed, or skipped (with a reason such as "content not retrievable"). Each Discovery it produces then has its own processing status. Deleting a Discovery never deletes its Capture or Source.
+
 ### Evaluation
 
 An Evaluation is created when processing finishes or when the user asks for a fresh one. Once it ends with a Verdict it is never changed. A failed Evaluation is recorded as failed, with no Verdict, and does not hide earlier Evaluations.
@@ -66,7 +74,7 @@ Adoption ──► active (21 days default) ──► review ──► integrate
 
 ## Invariants
 
-1. **What the user entered is never changed.** Their original text, the URL they submitted, and their Notes are never overwritten by AI output.
+1. **What the user entered is never changed.** Their original text, the URL they submitted, and their Notes are never overwritten by AI output. The Capture record holds this input verbatim and is never modified.
 2. **An AI failure never loses saved data.** A Discovery exists, and stays, from the moment it is captured, whatever happens to processing.
 3. **Evidence is retrieved, never generated.** An Evaluation references only Evidence retrieved during that Evaluation ([ADR 0001](adr/0001-evaluations-cite-only-retrieved-evidence.md)).
 4. **Evaluations are append-only.** Re-evaluating adds an Evaluation; it never edits or replaces one.

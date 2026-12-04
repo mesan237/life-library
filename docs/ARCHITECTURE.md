@@ -1,8 +1,8 @@
 # Architecture
 
-How Life Library is built and why. The stack choices (language, framework, database, hosting) are **still under investigation**; see `docs/research/`. They will be recorded in ADRs and summarised here once accepted. The structure below does not depend on that choice.
+How Life Library is built and why.
 
-Status: **draft**. The principles below are accepted (2026-12-04); everything else is pending.
+Status: the principles and the stack below are accepted (2026-12-04). Open items are listed under *Pending decisions*.
 
 ## Principles
 

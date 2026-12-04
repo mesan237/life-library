@@ -7,7 +7,7 @@ A personal knowledge and lifestyle improvement system: people capture what they 
 ### Knowledge
 
 **Capture**:
-Saving something worth keeping as a Discovery, either by writing it manually or by submitting a URL.
+Saving something worth keeping, either by writing it manually or by submitting a URL; also the stored record of exactly what the user entered (text or URL, optional Note, optional pasted transcript). A Capture is never modified. A manual Capture yields one Discovery; a URL Capture yields a Source and the Discoveries extracted from it.
 _Avoid_: Import, add, save
 
 **Source**:
@@ -19,7 +19,7 @@ A single idea worth keeping, captured by the user or proposed by AI from a Sourc
 _Avoid_: Entry, item, tip, insight
 
 **Claim**:
-One checkable assertion contained in a Discovery, such as "magnesium glycinate shortens time to fall asleep". A Discovery has one or more Claims.
+One checkable assertion contained in a Discovery, such as "magnesium glycinate shortens time to fall asleep". A Discovery has zero or more Claims; one that makes no checkable claim, such as a pure opinion, has none.
 _Avoid_: Statement, fact, assertion
 
 **Summary**:
