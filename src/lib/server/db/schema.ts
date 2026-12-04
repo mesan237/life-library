@@ -10,9 +10,11 @@ import {
   foreignKey,
   index,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 export const users = pgTable(
@@ -133,6 +135,33 @@ export const captures = pgTable(
   ]
 );
 
+/**
+ * The user's own list of Categories. Every user has exactly one "Uncategorized"
+ * row (`isUncategorized`), which cannot be renamed or deleted. A trigger created in
+ * migration 0003 gives each new user the default Categories.
+ */
+export const categories = pgTable(
+  "categories",
+  {
+    id: text().primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    isUncategorized: boolean().notNull().default(false),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique().on(table.id, table.userId),
+    // Names are unique per user, ignoring case.
+    uniqueIndex("categories_user_id_lower_name_index").on(table.userId, sql`lower(${table.name})`),
+    uniqueIndex("categories_one_uncategorized_index")
+      .on(table.userId)
+      .where(sql`${table.isUncategorized}`),
+    check("categories_name_check", sql`length(${table.name}) > 0`),
+  ]
+);
+
 export const discoveries = pgTable(
   "discoveries",
   {
@@ -141,6 +170,7 @@ export const discoveries = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     captureId: text().notNull(),
+    categoryId: text().notNull(),
     /** AI-written text, for Discoveries extracted from a Source. Manual Discoveries show their Capture's text. */
     aiText: text(),
     reviewStatus: text({ enum: ["unreviewed", "kept", "archived"] })
@@ -154,7 +184,12 @@ export const discoveries = pgTable(
       columns: [table.captureId, table.userId],
       foreignColumns: [captures.id, captures.userId],
     }),
+    foreignKey({
+      columns: [table.categoryId, table.userId],
+      foreignColumns: [categories.id, categories.userId],
+    }),
     index().on(table.userId, table.createdAt, table.id),
+    index().on(table.categoryId),
     check(
       "discoveries_review_status_check",
       sql`${table.reviewStatus} in ('unreviewed', 'kept', 'archived')`
@@ -181,5 +216,45 @@ export const notes = pgTable(
       foreignColumns: [discoveries.id, discoveries.userId],
     }).onDelete("cascade"),
     index().on(table.discoveryId),
+  ]
+);
+
+/** Free-form labels, stored trimmed and lower-cased, unique per user. */
+export const tags = pgTable(
+  "tags",
+  {
+    id: text().primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (table) => [
+    unique().on(table.id, table.userId),
+    unique().on(table.userId, table.name),
+    check("tags_name_check", sql`length(${table.name}) > 0`),
+  ]
+);
+
+/** Which Tags each Discovery has. Deleting either side removes the link. */
+export const discoveryTags = pgTable(
+  "discovery_tags",
+  {
+    discoveryId: text().notNull(),
+    tagId: text().notNull(),
+    userId: text().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.discoveryId, table.tagId] }),
+    foreignKey({
+      columns: [table.discoveryId, table.userId],
+      foreignColumns: [discoveries.id, discoveries.userId],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.tagId, table.userId],
+      foreignColumns: [tags.id, tags.userId],
+    }).onDelete("cascade"),
+    index().on(table.tagId),
   ]
 );

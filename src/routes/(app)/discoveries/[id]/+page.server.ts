@@ -2,6 +2,12 @@ import { formText } from "#lib/server/forms.ts";
 import { getApp, requireUser } from "#lib/server/app.ts";
 import {
   addNote,
+  addTags,
+  listCategories,
+  removeTag,
+  setDiscoveryCategory,
+  TAG_LIMITS,
+  type TagFailure,
   deleteDiscovery,
   deleteNote,
   editNote,
@@ -20,6 +26,12 @@ const noteMessages: Record<NoteFailure, string> = {
   text_too_long: "The Note is too long. Keep it under 10,000 characters.",
 };
 
+const tagMessages: Record<TagFailure, string> = {
+  not_found: "Discovery not found.",
+  tag_empty: "Type a Tag first.",
+  tag_too_long: `Keep each Tag under ${String(TAG_LIMITS.nameLength)} characters.`,
+};
+
 export const load: PageServerLoad = async ({ locals, params, url }) => {
   const user = requireUser(locals);
   const { db } = await getApp();
@@ -27,6 +39,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
   if (!discovery) error(404, "Discovery not found");
   return {
     discovery,
+    categories: await listCategories({ db }, user.id),
     justCaptured: url.searchParams.has("captured"),
     confirmDelete: url.searchParams.has("delete"),
     editingNoteId: url.searchParams.get("editNote"),
@@ -76,6 +89,37 @@ export const actions: Actions = {
         editNoteId: noteId,
         editText: text,
       });
+    redirect(303, `/discoveries/${params.id}`);
+  },
+
+  setCategory: async ({ locals, params, request }) => {
+    const user = requireUser(locals);
+    const categoryId = formText(await request.formData(), "categoryId");
+    const { db } = await getApp();
+    const result = await setDiscoveryCategory({ db }, user.id, params.id, categoryId);
+    if (!result.ok) {
+      if (result.reason === "discovery_not_found") error(404, "Discovery not found");
+      return fail(400, { categoryMessage: "That Category no longer exists. Choose another." });
+    }
+    redirect(303, `/discoveries/${params.id}`);
+  },
+
+  addTags: async ({ locals, params, request }) => {
+    const user = requireUser(locals);
+    const input = formText(await request.formData(), "tags");
+    const { db, clock } = await getApp();
+    const result = await addTags({ db, clock }, user.id, params.id, input);
+    if (!result.ok) {
+      if (result.reason === "not_found") error(404, "Discovery not found");
+      return fail(400, { tagMessage: tagMessages[result.reason], tagInput: input });
+    }
+    redirect(303, `/discoveries/${params.id}`);
+  },
+
+  removeTag: async ({ locals, params, request }) => {
+    const user = requireUser(locals);
+    const { db } = await getApp();
+    await removeTag({ db }, user.id, params.id, formText(await request.formData(), "tag"));
     redirect(303, `/discoveries/${params.id}`);
   },
 

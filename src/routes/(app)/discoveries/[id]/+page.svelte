@@ -118,6 +118,59 @@
   {/if}
 </section>
 
+<section aria-labelledby="organise-title">
+  <h2 id="organise-title">Category and Tags</h2>
+
+  <form method="POST" action="?/setCategory" class="category">
+    {#if form?.categoryMessage}<p class="error" role="alert">{form.categoryMessage}</p>{/if}
+    <label for="category">Category</label>
+    <div class="row">
+      <select id="category" name="categoryId">
+        {#each data.categories as category (category.id)}
+          <option value={category.id} selected={category.id === discovery.category.id}>
+            {category.name}
+          </option>
+        {/each}
+      </select>
+      <button type="submit">Save</button>
+    </div>
+    <p class="hint"><a href={resolve("/(app)/categories")}>Manage Categories</a></p>
+  </form>
+
+  <h3 class="tags-title">Tags</h3>
+  {#if discovery.tags.length === 0}
+    <p class="hint">No Tags yet.</p>
+  {:else}
+    <ul class="chips">
+      {#each discovery.tags as tag (tag)}
+        <li>
+          <form method="POST" action="?/removeTag">
+            <input type="hidden" name="tag" value={tag} />
+            <span>{tag}</span>
+            <button class="chip-remove" type="submit" aria-label="Remove Tag {tag}">×</button>
+          </form>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+  <form method="POST" action="?/addTags">
+    {#if form?.tagMessage}<p class="error" role="alert">{form.tagMessage}</p>{/if}
+    <label for="new-tags">Add Tags</label>
+    <div class="row">
+      <input
+        type="text"
+        id="new-tags"
+        name="tags"
+        value={form?.tagInput ?? ""}
+        aria-describedby="tags-hint"
+        required
+      />
+      <button type="submit">Add</button>
+    </div>
+    <p class="hint" id="tags-hint">Separate several Tags with commas.</p>
+  </form>
+</section>
+
 <style>
   .label {
     font-size: 0.9rem;
@@ -188,6 +241,54 @@
     min-height: 44px;
     font-weight: 400;
     text-decoration: underline;
+  }
+  .row {
+    display: flex;
+    gap: 0.5rem;
+  }
+  .row input,
+  .row select {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+  }
+  .row + .hint {
+    margin-top: 0.5rem;
+  }
+  .category .row {
+    margin-top: 0.25rem;
+  }
+  .tags-title {
+    font-size: 1rem;
+    margin: 1.5rem 0 0.5rem;
+  }
+  .chips {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding: 0;
+    margin: 0;
+  }
+  .chips form {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding-left: 0.75rem;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+  }
+  .chips span {
+    overflow-wrap: anywhere;
+  }
+  .chip-remove {
+    min-width: 44px;
+    padding: 0;
+    background: none;
+    color: var(--text);
+    font-size: 1.25rem;
+    font-weight: 400;
   }
   .toast {
     background: var(--panel);

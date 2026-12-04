@@ -19,7 +19,10 @@
   <title>Library · Life Library</title>
 </svelte:head>
 
-<h1>Library</h1>
+<div class="heading">
+  <h1>Library</h1>
+  <a href={resolve("/(app)/categories")}>Categories</a>
+</div>
 
 {#if data.justDeleted}
   <p class="toast" role="status">Discovery deleted.</p>
@@ -50,7 +53,11 @@
         <li>
           <a href={resolve("/(app)/discoveries/[id]", { id: discovery.id })}>
             <span class="text" class:ai={discovery.author === "ai"}>{discovery.text}</span>
-            <span class="hint"><LocalDate date={discovery.createdAt} /></span>
+            <span class="hint meta">
+              <span>{discovery.category.name}</span>
+              <span aria-hidden="true">·</span>
+              <LocalDate date={discovery.createdAt} />
+            </span>
           </a>
           <form method="POST" action={`?/review&status=${data.tab}`} class="row-actions">
             <input type="hidden" name="discoveryId" value={discovery.id} />
@@ -79,6 +86,22 @@
 {/if}
 
 <style>
+  .heading {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  .heading a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
   .tabs {
     display: flex;
     gap: 0.25rem;
