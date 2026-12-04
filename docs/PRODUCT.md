@@ -18,7 +18,7 @@ Principles: private by default, knowledge first and habits second, AI-assisted t
 | P2 | **Platform: a responsive web app installable as a PWA**, for both iOS and Android users. Known limitation: on iOS a PWA cannot appear in the system Share menu. | 2026-12-04 |
 | P3 | **One captured URL creates one Source and one or more Discoveries**, each holding its own Claims. AI creates the Discoveries automatically; the user can edit or delete them. | 2026-12-04 |
 | P4 | **M1 Evaluations use retrieved Evidence only**, with a fixed search budget per Claim. See [ADR 0001](adr/0001-evaluations-cite-only-retrieved-evidence.md). | 2026-12-04 |
-| P5 | **M1 sources with AI extraction**: web articles, YouTube videos that have captions, and PDFs. Any other URL is still saved as a Source with the user's notes and marked "content not retrievable". | 2026-12-04 |
+| P5 | **M1 sources with AI extraction**: web articles and PDFs. *Amended 2026-12-04:* YouTube videos store the link plus the title and channel (from the official oEmbed endpoint), and the user can paste the transcript to get AI extraction. Fetching captions automatically is excluded because YouTube’s terms forbid it for videos the user does not own. Any other URL is saved as a Source with the user’s notes and marked "content not retrievable". | 2026-12-04 |
 | P6 | **Spending happens in stages.** Development: free AI tier with the developer's own data only, plus free scholarly search APIs and free hosting tiers. Before the first tester is invited: a paid AI model whose terms rule out training on API data, under a hard cap of about USD 10 per month. The AI provider can be changed through configuration. | 2026-12-04 |
 | P7 | **Content may be French or English.** AI output follows the source's language or the user's preferred language. The interface is English only. | 2026-12-04 |
 | P8 | **Delivered as a hosted service** (SaaS), starting as an invitation-only private beta with no payments. Data is separated per user from the start. See [ADR 0002](adr/0002-hosted-multi-user-service.md). | 2026-12-04 |
@@ -44,6 +44,8 @@ Principles: private by default, knowledge first and habits second, AI-assisted t
 | P28 | **A Practice can be adopted when its Claims are *Not supported*,** after an explicit warning. *High* risk remains blocked. | 2026-12-04 |
 | P29 | **Deleting a Discovery keeps the Practices derived from it.** They lose only the link to the Discovery. | 2026-12-04 |
 | P30 | **Account deletion has a 14-day grace period.** Data export is offered first, and the user can cancel during the grace period. After it, all data is permanently deleted. | 2026-12-04 |
+| P31 | **M1 Evidence comes from scholarly sources only** (OpenAlex, Europe PMC, PubMed). See [ADR 0005](adr/0005-m1-evidence-from-scholarly-sources-only.md). | 2026-12-04 |
+| P32 | **AI providers.** Development uses the Gemini free tier with the developer’s own data only. The beta uses Claude Haiku 5.5 under a hard spending limit, with Gemini Flash-Lite (paid) as the alternative. Prompts are kept under 100K tokens, where pricing goes up. | 2026-12-04 |
 
 ## Open questions
 

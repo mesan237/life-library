@@ -4,6 +4,31 @@ Reports from the repository side to Product HQ. Newest first.
 
 ---
 
+## 2026-12-04: Phase D, technology stack chosen
+
+### Needs approval
+
+**P5 was amended.** Automatically fetching YouTube captions is excluded from M1: YouTube's API gives captions only to people who can edit the video, and the unofficial tools break YouTube's terms. YouTube links now keep the title and channel, and the user can paste the transcript to get AI extraction. The product owner accepted this; Product HQ should confirm it.
+
+### Completed
+
+- Three research reports, with their key claims checked again against official sources ([docs/research/](../research/README.md)).
+- Stack accepted: SvelteKit full-stack TypeScript, Postgres, pg-boss, Better Auth, Vercel AI SDK, hosted on Fly.io in Toronto ([ADR 0003](../adr/0003-sveltekit-typescript-postgres-on-fly.md)).
+- The Effect library is dropped ([ADR 0004](../adr/0004-no-effect-library.md)).
+- M1 Evidence comes from scholarly sources only: OpenAlex, Europe PMC, PubMed ([ADR 0005](../adr/0005-m1-evidence-from-scholarly-sources-only.md)).
+- AI providers: Gemini's free tier during development, Claude Haiku 5.5 for the beta (P32).
+
+### Risks
+
+- **Latency for African users:** the server is in Toronto, and Fly offers no managed Postgres in Africa. Keeping the bundle small (P14) reduces the impact.
+- **Fly Managed Postgres backup retention is not documented.** We will also take our own nightly backups.
+
+### Recommended next step
+
+Write the M1 specification: PRD, UX spec, AI spec, and tickets.
+
+---
+
 ## 2026-12-04: Session 1, foundation and product discovery
 
 ### Needs approval
