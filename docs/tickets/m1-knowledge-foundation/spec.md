@@ -318,14 +318,16 @@ The operator creates single-use invitation codes with a command-line script. Sig
 
 ## Further Notes
 
-**Decisions this spec adds, which need confirmation:**
+**Decisions this spec adds** (all confirmed by the user on 2026-12-04; Capture is updated in GLOSSARY.md and DOMAIN_MODEL.md):
 
-1. **Capture becomes a stored record** of the user's original input (not only the act of capturing). URL extraction status lives on the Capture; the Discoveries it produces have their own step statuses. If accepted, GLOSSARY.md and DOMAIN_MODEL.md will be updated.
+1. **Capture becomes a stored record** of the user's original input (not only the act of capturing). URL extraction status lives on the Capture; the Discoveries it produces have their own step statuses.
 2. **Evaluation budget:** up to 3 search queries and up to 10 candidate documents per Claim.
 3. **Transient AI errors** are retried automatically, a few times with backoff. Validation failures are not retried automatically.
 4. **The monthly quota is a cost budget per user.** Its value is set during the beta, based on measured costs.
 5. **The export format is JSON.**
 6. **Invitations are single-use codes** created by a script.
+
+**This spec is the M1 PRD.** There is no separate PRD document; README links here.
 
 **Dependencies to confirm in the first tickets:** PGlite supports `unaccent` and the `french` text-search configuration; the share target works with SvelteKit's service worker; Better Auth supports invitation-gated sign-up for both password and Google sign-in.
 
