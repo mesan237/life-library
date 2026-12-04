@@ -1,12 +1,15 @@
-// Library module: Captures, Discoveries, Notes and (later) Sources, Categories,
-// Tags, review and search. It owns everything the user entered.
+// Library module: Captures, Discoveries, Notes, Categories, Tags and (later)
+// Sources, review and search. It owns everything the user entered.
 // Every operation takes the acting user's id and only ever touches that user's rows.
 import { randomUUID } from "node:crypto";
-import { and, asc, count, desc, eq, lt, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, lt, or, sql } from "drizzle-orm";
 import * as z from "zod";
 import type { Clock } from "../clock";
 import type { Database } from "../db";
-import { captures, discoveries, notes } from "../db/schema";
+import { captures, categories, discoveries, notes } from "../db/schema";
+import { tagsOf, type Category } from "./categories-and-tags";
+
+export * from "./categories-and-tags";
 
 export type LibraryDependencies = { db: Database; clock: Clock };
 
@@ -94,9 +97,14 @@ export async function captureText(
     }
 
     const discoveryId = randomUUID();
-    await tx
-      .insert(discoveries)
-      .values({ id: discoveryId, userId, captureId: capture.id, createdAt: now });
+    // New Discoveries start in the user's "Uncategorized" Category.
+    await tx.insert(discoveries).values({
+      id: discoveryId,
+      userId,
+      captureId: capture.id,
+      categoryId: sql`(select ${categories.id} from ${categories} where ${categories.userId} = ${userId} and ${categories.isUncategorized})`,
+      createdAt: now,
+    });
     if (note) {
       await tx.insert(notes).values({
         id: randomUUID(),
@@ -124,6 +132,7 @@ export type DiscoverySummary = DiscoveryText & {
   id: string;
   createdAt: Date;
   reviewStatus: ReviewStatus;
+  category: Category;
 };
 
 export type LibraryPage = {
@@ -142,6 +151,42 @@ function decodeCursor(cursor: string): { createdAt: Date; id: string } | null {
   return id && !Number.isNaN(createdAt.getTime()) ? { createdAt, id } : null;
 }
 
+const summaryColumns = {
+  id: discoveries.id,
+  createdAt: discoveries.createdAt,
+  reviewStatus: discoveries.reviewStatus,
+  aiText: discoveries.aiText,
+  captureText: captures.text,
+  categoryId: categories.id,
+  categoryName: categories.name,
+  categoryIsUncategorized: categories.isUncategorized,
+};
+
+type SummaryRow = {
+  id: string;
+  createdAt: Date;
+  reviewStatus: ReviewStatus;
+  aiText: string | null;
+  captureText: string | null;
+  categoryId: string;
+  categoryName: string;
+  categoryIsUncategorized: boolean;
+};
+
+function toSummary(row: SummaryRow): DiscoverySummary {
+  return {
+    id: row.id,
+    createdAt: row.createdAt,
+    reviewStatus: row.reviewStatus,
+    ...displayText(row),
+    category: {
+      id: row.categoryId,
+      name: row.categoryName,
+      isUncategorized: row.categoryIsUncategorized,
+    },
+  };
+}
+
 function displayText(row: { aiText: string | null; captureText: string | null }): DiscoveryText {
   return row.aiText !== null
     ? { author: "ai", text: row.aiText }
@@ -156,15 +201,10 @@ export async function listDiscoveries(
 ): Promise<LibraryPage> {
   const after = options.cursor ? decodeCursor(options.cursor) : null;
   const rows = await db
-    .select({
-      id: discoveries.id,
-      createdAt: discoveries.createdAt,
-      reviewStatus: discoveries.reviewStatus,
-      aiText: discoveries.aiText,
-      captureText: captures.text,
-    })
+    .select(summaryColumns)
     .from(discoveries)
     .innerJoin(captures, eq(discoveries.captureId, captures.id))
+    .innerJoin(categories, eq(discoveries.categoryId, categories.id))
     .where(
       and(
         eq(discoveries.userId, userId),
@@ -183,12 +223,7 @@ export async function listDiscoveries(
   const page = rows.slice(0, LIMITS.pageSize);
   const last = page.at(-1);
   return {
-    discoveries: page.map((row) => ({
-      id: row.id,
-      createdAt: row.createdAt,
-      reviewStatus: row.reviewStatus,
-      ...displayText(row),
-    })),
+    discoveries: page.map(toSummary),
     nextCursor: rows.length > LIMITS.pageSize && last ? encodeCursor(last) : null,
   };
 }
@@ -197,6 +232,8 @@ export type Note = { id: string; text: string; createdAt: Date; updatedAt: Date 
 
 export type Discovery = DiscoverySummary & {
   notes: Note[];
+  /** Trimmed and lower-cased, alphabetical. */
+  tags: string[];
 };
 
 /** One of the user's Discoveries, or null if it does not exist or belongs to someone else. */
@@ -206,15 +243,10 @@ export async function getDiscovery(
   discoveryId: string
 ): Promise<Discovery | null> {
   const [row] = await db
-    .select({
-      id: discoveries.id,
-      createdAt: discoveries.createdAt,
-      reviewStatus: discoveries.reviewStatus,
-      aiText: discoveries.aiText,
-      captureText: captures.text,
-    })
+    .select(summaryColumns)
     .from(discoveries)
     .innerJoin(captures, eq(discoveries.captureId, captures.id))
+    .innerJoin(categories, eq(discoveries.categoryId, categories.id))
     .where(and(eq(discoveries.userId, userId), eq(discoveries.id, discoveryId)));
   if (!row) return null;
 
@@ -230,11 +262,9 @@ export async function getDiscovery(
     .orderBy(desc(notes.createdAt));
 
   return {
-    id: row.id,
-    createdAt: row.createdAt,
-    reviewStatus: row.reviewStatus,
-    ...displayText(row),
+    ...toSummary(row),
     notes: noteRows,
+    tags: await tagsOf({ db }, userId, discoveryId),
   };
 }
 
@@ -269,8 +299,8 @@ export async function setReviewStatus(
 }
 
 /**
- * Deletes a Discovery with everything that belongs to it (Notes now; Claims,
- * Evaluations, Evidence and Tag links later). The Capture and any Source stay.
+ * Deletes a Discovery with everything that belongs to it (Notes and Tag links
+ * now; Claims, Evaluations and Evidence later). The Capture and any Source stay.
  * Returns false if the Discovery is not theirs.
  */
 export async function deleteDiscovery(
