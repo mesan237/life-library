@@ -11,6 +11,8 @@ A knowledge and lifestyle improvement app. People capture useful discoveries fro
 | [GLOSSARY.md](GLOSSARY.md) | The project's vocabulary. Read it first. |
 | [docs/PRODUCT.md](docs/PRODUCT.md) | Vision and the product decisions confirmed so far |
 | [docs/tickets/m1-knowledge-foundation/spec.md](docs/tickets/m1-knowledge-foundation/spec.md) | M1 spec, which is also the M1 PRD |
+| [docs/UX_SPEC.md](docs/UX_SPEC.md) | M1 screens, flows, states and wording |
+| [docs/AI_SPEC.md](docs/AI_SPEC.md) | M1 AI tasks: inputs, output schemas, prompt rules and checks |
 | [docs/DOMAIN_MODEL.md](docs/DOMAIN_MODEL.md) | How the concepts relate, their lifecycles, and the rules that always hold |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Architecture principles and the chosen stack |
 | [docs/adr/](docs/adr/) | Architecture decision records for significant, hard-to-reverse choices |

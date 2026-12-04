@@ -103,7 +103,7 @@ Top to bottom:
 
 - The Claim text and Risk level with its message (§5.2).
 - **Latest Evaluation:** Verdict, its one-line meaning (§5.1), the explanation (AI panel), and the Evidence list.
-- **Evidence:** each item shows title, authors (first three, then "et al."), year, venue, and a short excerpt, and opens the provider's page in a new tab. For a *Mixed* Verdict, the list is split under "Supports the claim" and "Contradicts the claim".
+- **Evidence:** each piece shows title, authors (first three, then "et al."), year, venue, and a short excerpt, and opens the provider's page in a new tab. For a *Mixed* Verdict, the list is split under "Supports the claim" and "Contradicts the claim".
 - **Evaluate again** button (uses quota), then **Earlier Evaluations**: a dated list (Verdict, date), each expandable.
 - A footer on every Claim screen: the not-medical-advice notice (§5.3).
 
@@ -131,7 +131,7 @@ Defaults for new accounts: Sleep, Nutrition, Exercise, Mental health, Productivi
 
 ### 3.11 Settings
 
-- **AI processing:** on/off switch. Turning it off: "New Discoveries won't be processed and nothing is sent to AI or search services. Everything you've already got stays. Nothing is retried when you turn it back on until you ask."
+- **AI processing:** on/off switch. Turning it off: "New Discoveries won't be processed and nothing is sent to AI or search services. Everything you've already got stays. When you turn AI back on, earlier Discoveries are processed only if you retry them."
 - **Language for AI text:** English / Français.
 - **AI quota:** a bar and text, "You've used 34% of this month's AI budget. It resets on 1 January." At 80%: a notice on the Library too.
 - **Export my data:** downloads one JSON file.
