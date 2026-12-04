@@ -19,12 +19,14 @@
     "isolatedModules": true,
     "moduleDetection": "force",
     "types": [
-      "node", "$app/types"
+      "node",
+      "$app/types"
     ]
   },
   "include": [
     "src",
     "test",
+    "scripts/**/*.ts",
     "*"
   ],
   "exclude": [

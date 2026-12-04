@@ -1,0 +1,97 @@
+<script lang="ts">
+  import { resolve } from "$app/paths";
+  import { page } from "$app/state";
+  import type { LayoutProps } from "./$types";
+
+  let { children }: LayoutProps = $props();
+
+  // UX spec §2: bottom bar on phones, left rail from 768 px.
+  const items = [
+    { route: "/(app)/library", path: "/library", label: "Library" },
+    { route: "/(app)/capture", path: "/capture", label: "Capture", primary: true },
+    { route: "/(app)/search", path: "/search", label: "Search" },
+    { route: "/(app)/settings", path: "/settings", label: "Settings" },
+  ] as const;
+</script>
+
+<div class="shell">
+  <nav aria-label="Main">
+    {#each items as item (item.route)}
+      <a
+        href={resolve(item.route)}
+        class:primary={"primary" in item}
+        aria-current={page.url.pathname.startsWith(item.path) ? "page" : undefined}
+      >
+        {item.label}
+      </a>
+    {/each}
+  </nav>
+  <main>
+    {@render children()}
+  </main>
+</div>
+
+<style>
+  .shell {
+    min-height: 100vh;
+  }
+  main {
+    max-width: 48rem;
+    margin: 0 auto;
+    padding: 1.5rem 1rem 6rem;
+  }
+  nav {
+    position: fixed;
+    inset: auto 0 0 0;
+    display: flex;
+    justify-content: space-around;
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+    padding: 0.25rem;
+  }
+  nav a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 48px;
+    min-width: 64px;
+    padding: 0 0.75rem;
+    border-radius: 8px;
+    color: var(--text);
+    text-decoration: none;
+    font-weight: 600;
+  }
+  nav a[aria-current="page"] {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  nav a.primary {
+    background: var(--accent);
+    color: #fff;
+  }
+  @media (min-width: 768px) {
+    .shell {
+      display: grid;
+      grid-template-columns: 12rem 1fr;
+    }
+    nav {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      flex-direction: column;
+      justify-content: flex-start;
+      gap: 0.5rem;
+      border-top: 0;
+      border-right: 1px solid var(--border);
+      padding: 1rem;
+    }
+    nav a {
+      justify-content: flex-start;
+    }
+    main {
+      margin: 0;
+      padding-bottom: 2rem;
+    }
+  }
+</style>

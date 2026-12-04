@@ -17,7 +17,8 @@
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=.env --import tsx src/lib/server/db/migrate.ts",
-    "check:bundle": "node scripts/check-bundle.mjs"
+    "check:bundle": "node scripts/check-bundle.mjs",
+    "invite": "node --env-file-if-exists=.env --import tsx scripts/create-invitations.ts"
   },
   "license": "MIT",
   "devDependencies": {
@@ -43,6 +44,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "better-auth": "^1.7.29",
     "drizzle-orm": "^0.45.4",
     "pg-boss": "^12.41.0",
     "postgres": "^4.2.0",
@@ -51,5 +53,8 @@
   "private": true,
   "engines": {
     "node": ">=22"
+  },
+  "imports": {
+    "#lib/*": "./src/lib/*"
   }
 }
