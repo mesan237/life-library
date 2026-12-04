@@ -2,7 +2,7 @@
 
 A knowledge and lifestyle improvement app. People capture useful discoveries from everyday learning, check how credible they are against real evidence, and gradually turn a few chosen recommendations into lasting practices.
 
-**Status:** M1 (Knowledge Foundation) is specified; implementation has not started. `src/` contains only template examples.
+**Status:** M1 (Knowledge Foundation) implementation has started: [tickets](docs/tickets/m1-knowledge-foundation/issues/).
 
 ## Documentation
 
@@ -22,12 +22,26 @@ A knowledge and lifestyle improvement app. People capture useful discoveries fro
 
 ## Development
 
-Requires Node 22.
+Requires Node 22. The stack is SvelteKit, Postgres and pg-boss on Fly.io ([ADR 0003](docs/adr/0003-sveltekit-typescript-postgres-on-fly.md)).
 
 ```sh
 npm install
-npm test           # Vitest
-npm run typecheck
+npm run dev            # web app on http://localhost:5173
+npm test               # Vitest; needs no database (uses PGlite)
+npm run typecheck      # svelte-check
+npm run lint
+npm run build && npm run check:bundle   # first-load JS budget (P14)
 ```
 
-The stack is SvelteKit, Postgres and pg-boss on Fly.io ([ADR 0003](docs/adr/0003-sveltekit-typescript-postgres-on-fly.md)). The app is not scaffolded yet; this section will change when it is.
+The worker and migrations need a real Postgres. Copy `.env.example` to `.env` and set `DATABASE_URL`, then:
+
+```sh
+npm run db:migrate     # apply SQL migrations in drizzle/
+npm run worker         # background job process (pg-boss)
+```
+
+After changing `src/lib/server/db/schema.ts`, run `npm run db:generate` to create a migration.
+
+### Tests
+
+Integration tests run against PGlite, an in-memory Postgres: each test file creates a fresh database with the real migrations applied (`createTestDatabase`). Ports to the outside world (the Clock today; the model provider, content fetcher, evidence search and mailer later) each have a fake for tests.
