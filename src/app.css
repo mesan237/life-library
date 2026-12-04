@@ -1,0 +1,81 @@
+:root {
+  color-scheme: light dark;
+  --text: light-dark(#1b1b1f, #ececf1);
+  --muted: light-dark(#5b5b66, #a6a6b3);
+  --surface: light-dark(#ffffff, #18181c);
+  --panel: light-dark(#f3f3f6, #24242a);
+  --border: light-dark(#d6d6de, #3a3a44);
+  --accent: light-dark(#1f5fbf, #7fb0ff);
+  --danger: light-dark(#a11d2b, #ff8a95);
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--surface);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+h1 {
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+a {
+  color: var(--accent);
+}
+label {
+  display: block;
+  font-weight: 600;
+  margin-top: 1rem;
+}
+input[type="email"],
+input[type="password"],
+input[type="text"] {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 0.25rem;
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+button {
+  min-height: 44px;
+  padding: 0.5rem 1.25rem;
+  font: inherit;
+  font-weight: 600;
+  color: #fff;
+  background: var(--accent);
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.hint {
+  color: var(--muted);
+  font-size: 0.9rem;
+  margin: 0.25rem 0 0;
+}
+.error {
+  color: var(--danger);
+  font-weight: 600;
+}
+.panel {
+  background: var(--panel);
+  border-radius: 12px;
+  padding: 1rem;
+  margin: 1rem 0;
+}

@@ -24,8 +24,11 @@ A knowledge and lifestyle improvement app. People capture useful discoveries fro
 
 Requires Node 22. The stack is SvelteKit, Postgres and pg-boss on Fly.io ([ADR 0003](docs/adr/0003-sveltekit-typescript-postgres-on-fly.md)).
 
+Copy `.env.example` to `.env` first. Without a Postgres server, set `DATABASE_URL=pglite:./.data/dev`: the web app then keeps its data in a local PGlite folder (the worker still needs Postgres). Stop the dev server before running `npm run invite` against the same folder.
+
 ```sh
 npm install
+npm run invite         # print an invitation code to sign up with
 npm run dev            # web app on http://localhost:5173
 npm test               # Vitest; needs no database (uses PGlite)
 npm run typecheck      # svelte-check
@@ -33,11 +36,12 @@ npm run lint
 npm run build && npm run check:bundle   # first-load JS budget (P14)
 ```
 
-The worker and migrations need a real Postgres. Copy `.env.example` to `.env` and set `DATABASE_URL`, then:
+The worker and migrations need a real Postgres:
 
 ```sh
 npm run db:migrate     # apply SQL migrations in drizzle/
 npm run worker         # background job process (pg-boss)
+npm run invite -- 5    # operator: print 5 single-use invitation codes
 ```
 
 After changing `src/lib/server/db/schema.ts`, run `npm run db:generate` to create a migration.

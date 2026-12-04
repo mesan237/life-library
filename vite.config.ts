@@ -4,6 +4,8 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [sveltekit({ adapter: adapter() })],
+  // PGlite (local development only) loads its WebAssembly and extension files from node_modules.
+  ssr: { external: ["@electric-sql/pglite"] },
   test: {
     environment: "node",
     include: ["src/**/*.test.ts"],

@@ -8,6 +8,13 @@
       "when": 1796368888411,
       "tag": "0000_enable_unaccent",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796369679683,
+      "tag": "0001_account_tables",
+      "breakpoints": true
     }
   ]
 }

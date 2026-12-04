@@ -2,6 +2,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { unaccent } from "@electric-sql/pglite/contrib/unaccent";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
+import { MIGRATIONS_FOLDER, type Database } from "../db";
 import * as schema from "../db/schema";
 
 /**
@@ -10,8 +11,9 @@ import * as schema from "../db/schema";
  */
 export async function createTestDatabase() {
   const client = new PGlite({ extensions: { unaccent } });
-  const db = drizzle(client, { schema });
-  await migrate(db, { migrationsFolder: "drizzle" });
+  const pgliteDb = drizzle(client, { schema, casing: "snake_case" });
+  await migrate(pgliteDb, { migrationsFolder: MIGRATIONS_FOLDER });
+  const db: Database = pgliteDb;
   return { db, client, close: () => client.close() };
 }
 

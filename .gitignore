@@ -31,3 +31,6 @@ coverage/
 # SvelteKit
 .svelte-kit/
 build/
+
+# Local PGlite development database
+.data/
