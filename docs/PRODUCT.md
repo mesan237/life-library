@@ -40,6 +40,10 @@ Principles: private by default, knowledge first and habits second, AI-assisted t
 | P24 | **The Understand step in M1** means an AI Summary plus the user's Notes, displayed so the two are clearly distinguishable. | 2026-12-04 |
 | P25 | **Search in M1** is keyword search plus filters by Category, Tag, Source, Verdict, and review status. Semantic search waits for M3. | 2026-12-04 |
 | P26 | **M2 Practice model.** A Practice is either a Habit or an Action. Adopting a Habit starts a 21-day Experiment that ends in integrate, adjust, or drop. "Newly introduced" means "in an active Experiment", so the limit of 3 counts active Experiments, and Established Habits never count. Full vocabulary in [GLOSSARY.md](../GLOSSARY.md). | 2026-12-04 |
+| P27 | **A Practice inherits the highest Risk level among its Discovery's Claims.** | 2026-12-04 |
+| P28 | **A Practice can be adopted when its Claims are *Not supported*,** after an explicit warning. *High* risk remains blocked. | 2026-12-04 |
+| P29 | **Deleting a Discovery keeps the Practices derived from it.** They lose only the link to the Discovery. | 2026-12-04 |
+| P30 | **Account deletion has a 14-day grace period.** Data export is offered first, and the user can cancel during the grace period. After it, all data is permanently deleted. | 2026-12-04 |
 
 ## Open questions
 

@@ -76,9 +76,11 @@ Adoption ──► active (21 days default) ──► review ──► integrate
 8. **Adoption is gated by risk level** (P12). An *Elevated* Claim requires acknowledgment before Adoption; a *High* Claim cannot be adopted.
 9. **Extraction is capped per Source**: about 10 Discoveries per extraction run (P19).
 
+10. **A Practice inherits the highest Risk level** among the Claims of the Discovery it came from (P27).
+11. **Adopting against the evidence is allowed, with a warning.** A Practice whose Claims are *Not supported* can be adopted after an explicit warning; *High* risk stays blocked (P28).
+12. **Deleting a Discovery never deletes Practices.** Practices derived from it keep their history and only lose the link to it (P29).
+13. **Account deletion has a 14-day grace period.** The user is offered a data export first and can cancel during the grace period; after it, all their data is permanently deleted (P30).
+
 ## Open domain questions
 
-- **Risk of a Practice:** does a Practice derived from a Discovery inherit the highest Risk level among that Discovery's Claims? *(assumption: yes)*
-- **Adopting against the evidence:** can a user adopt a Practice whose Claims are *Not supported*? *(assumption: yes, after a clear warning; the user stays in control)*
-- **Deleting a Discovery** that has Practices derived from it: do the Practices remain, losing only the link to it? *(assumption: yes; deleting knowledge must not silently erase practice history)*
-- **Account deletion:** immediate, or after a grace period?
+None at present.
