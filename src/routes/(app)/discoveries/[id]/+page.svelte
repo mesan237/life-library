@@ -171,6 +171,17 @@
   </form>
 </section>
 
+{#if discovery.source}
+  <section aria-labelledby="source-title">
+    <h2 id="source-title">Source</h2>
+    <p class="source-link">
+      <a href={resolve("/(app)/sources/[id]", { id: discovery.source.id })}>
+        {discovery.source.name}
+      </a>
+    </p>
+  </section>
+{/if}
+
 <style>
   .label {
     font-size: 0.9rem;
@@ -289,6 +300,9 @@
     color: var(--text);
     font-size: 1.25rem;
     font-weight: 400;
+  }
+  .source-link {
+    overflow-wrap: anywhere;
   }
   .toast {
     background: var(--panel);

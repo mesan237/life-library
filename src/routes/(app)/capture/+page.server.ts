@@ -1,7 +1,14 @@
 import { formText } from "#lib/server/forms.ts";
 import { randomUUID } from "node:crypto";
 import { getApp, requireUser } from "#lib/server/app.ts";
-import { captureText, isSingleUrl, type CaptureFailure } from "#lib/server/library/index.ts";
+import {
+  captureText,
+  getSource,
+  isSingleUrl,
+  listSources,
+  SOURCE_LIMITS,
+  type CaptureFailure,
+} from "#lib/server/library/index.ts";
 import { fail, redirect } from "@sveltejs/kit";
 import type { Actions, PageServerLoad } from "./$types";
 
@@ -10,16 +17,42 @@ const messages: Record<CaptureFailure | "url_not_yet", string> = {
   text_too_long: "That's too long. Keep it under 10,000 characters.",
   note_too_long: "The Note is too long. Keep it under 10,000 characters.",
   invalid_key: "Something went wrong. Please try again.",
+  source_not_found: "That Source no longer exists. Choose or name another.",
+  source_kind_invalid: "Choose what kind of Source this is.",
+  source_name_empty: "Give the Source a name.",
+  source_name_too_long: `Keep the Source name under ${String(SOURCE_LIMITS.nameLength)} characters.`,
+  source_url_invalid: "The Source's web address doesn't look right. It should start with https://",
+  source_url_required: "A URL Source needs its web address.",
   // Until ticket 15 (URL Capture) lands.
   url_not_yet:
     "Capturing links arrives in a later update. For now, write what you learned from it.",
 };
 
-export const load: PageServerLoad = ({ locals }) => {
-  requireUser(locals);
-  // One key per form shown: submitting the same form twice stores one Capture.
-  return { idempotencyKey: randomUUID() };
+export const load: PageServerLoad = async ({ locals, url }) => {
+  const user = requireUser(locals);
+  const { db } = await getApp();
+  const sourceId = url.searchParams.get("source");
+  const [sources, presetSource] = await Promise.all([
+    listSources({ db }, user.id),
+    sourceId ? getSource({ db }, user.id, sourceId) : null,
+  ]);
+  return {
+    // One key per form shown: submitting the same form twice stores one Capture.
+    idempotencyKey: randomUUID(),
+    sourceNames: sources.map((source) => source.name),
+    presetSource: presetSource && { id: presetSource.id, name: presetSource.name },
+  };
 };
+
+/** The Source part of the form: a chosen Source id, or a name (and kind, address) to reuse or create. */
+function sourceInput(form: FormData) {
+  const id = formText(form, "sourceId");
+  if (id) return { id };
+  const name = formText(form, "sourceName");
+  const url = formText(form, "sourceUrl");
+  if (!name.trim() && !url.trim()) return undefined;
+  return { name, url, kind: formText(form, "sourceKind") };
+}
 
 export const actions: Actions = {
   default: async ({ locals, request }) => {
@@ -30,14 +63,23 @@ export const actions: Actions = {
       note: formText(form, "note"),
       idempotencyKey: formText(form, "idempotencyKey"),
     };
+    const source = sourceInput(form);
+    // Echoed back so a failed form keeps what was typed.
+    const typed = {
+      ...input,
+      sourceId: formText(form, "sourceId"),
+      sourceName: formText(form, "sourceName"),
+      sourceKind: formText(form, "sourceKind"),
+      sourceUrl: formText(form, "sourceUrl"),
+    };
 
     if (isSingleUrl(input.text)) {
-      return fail(400, { message: messages.url_not_yet, ...input });
+      return fail(400, { message: messages.url_not_yet, ...typed });
     }
 
     const { db, clock } = await getApp();
-    const result = await captureText({ db, clock }, user.id, input);
-    if (!result.ok) return fail(400, { message: messages[result.reason], ...input });
+    const result = await captureText({ db, clock }, user.id, { ...input, source });
+    if (!result.ok) return fail(400, { message: messages[result.reason], ...typed });
     // A replayed form whose Discovery was deleted since: nothing to show.
     if (result.discoveryId === null) redirect(303, "/library");
     redirect(303, `/discoveries/${result.discoveryId}?captured`);

@@ -1,15 +1,23 @@
-// Library module: Captures, Discoveries, Notes, Categories, Tags and (later)
-// Sources, review and search. It owns everything the user entered.
+// Library module: Captures, Discoveries, Notes, Categories, Tags, Sources and
+// (later) search. It owns everything the user entered.
 // Every operation takes the acting user's id and only ever touches that user's rows.
 import { randomUUID } from "node:crypto";
 import { and, asc, count, desc, eq, lt, or, sql } from "drizzle-orm";
 import * as z from "zod";
 import type { Clock } from "../clock";
 import type { Database } from "../db";
-import { captures, categories, discoveries, notes } from "../db/schema";
+import { captures, categories, discoveries, notes, sources } from "../db/schema";
 import { tagsOf, type Category } from "./categories-and-tags";
+import {
+  checkSourceDetails,
+  findSourceByName,
+  type Source,
+  type SourceDetails,
+  type SourceFailure,
+} from "./sources";
 
 export * from "./categories-and-tags";
+export * from "./sources";
 
 export type LibraryDependencies = { db: Database; clock: Clock };
 
@@ -28,9 +36,18 @@ const textCaptureInput = z.object({
   idempotencyKey: z.uuid(),
 });
 
-export type TextCaptureInput = z.input<typeof textCaptureInput>;
+export type TextCaptureInput = z.input<typeof textCaptureInput> & {
+  /** An existing Source by id, or one described by name: reused when the user has one with that name, created otherwise. */
+  source?: { id: string } | SourceDetails | undefined;
+};
 
-export type CaptureFailure = "text_empty" | "text_too_long" | "note_too_long" | "invalid_key";
+export type CaptureFailure =
+  | "text_empty"
+  | "text_too_long"
+  | "note_too_long"
+  | "invalid_key"
+  | "source_not_found"
+  | `source_${SourceFailure}`;
 
 export type CaptureResult =
   /** `discoveryId` is null when the key was seen before and its Discovery has since been deleted. */
@@ -69,6 +86,24 @@ export async function captureText(
   const { text, idempotencyKey } = parsed.data;
   const note = parsed.data.note?.trim() ? parsed.data.note : undefined;
 
+  // Resolve the Source before writing: an existing one by id or name, or details for a new one.
+  let existingSourceId: string | null = null;
+  let newSource: Omit<Source, "id"> | null = null;
+  if (input.source && "id" in input.source) {
+    const [owned] = await db
+      .select({ id: sources.id })
+      .from(sources)
+      .where(and(eq(sources.userId, userId), eq(sources.id, input.source.id)));
+    if (!owned) return { ok: false, reason: "source_not_found" };
+    existingSourceId = owned.id;
+  } else if (input.source) {
+    const checked = checkSourceDetails(input.source);
+    if (!checked.ok) return { ok: false, reason: `source_${checked.reason}` };
+    const existing = await findSourceByName({ db }, userId, checked.source.name);
+    if (existing) existingSourceId = existing.id;
+    else newSource = checked.source;
+  }
+
   return db.transaction(async (tx) => {
     const now = clock.now();
     const [capture] = await tx
@@ -96,12 +131,19 @@ export async function captureText(
       return { ok: true, discoveryId: existing?.id ?? null, created: false };
     }
 
+    let sourceId = existingSourceId;
+    if (newSource) {
+      sourceId = randomUUID();
+      await tx.insert(sources).values({ id: sourceId, userId, ...newSource, createdAt: now });
+    }
+
     const discoveryId = randomUUID();
     // New Discoveries start in the user's "Uncategorized" Category.
     await tx.insert(discoveries).values({
       id: discoveryId,
       userId,
       captureId: capture.id,
+      sourceId,
       categoryId: sql`(select ${categories.id} from ${categories} where ${categories.userId} = ${userId} and ${categories.isUncategorized})`,
       createdAt: now,
     });
@@ -133,6 +175,8 @@ export type DiscoverySummary = DiscoveryText & {
   createdAt: Date;
   reviewStatus: ReviewStatus;
   category: Category;
+  /** The Source name, for list rows; null when the Discovery has no Source. */
+  sourceName: string | null;
 };
 
 export type LibraryPage = {
@@ -160,6 +204,8 @@ const summaryColumns = {
   categoryId: categories.id,
   categoryName: categories.name,
   categoryIsUncategorized: categories.isUncategorized,
+  sourceId: discoveries.sourceId,
+  sourceName: sources.name,
 };
 
 type SummaryRow = {
@@ -171,6 +217,8 @@ type SummaryRow = {
   categoryId: string;
   categoryName: string;
   categoryIsUncategorized: boolean;
+  sourceId: string | null;
+  sourceName: string | null;
 };
 
 function toSummary(row: SummaryRow): DiscoverySummary {
@@ -184,6 +232,7 @@ function toSummary(row: SummaryRow): DiscoverySummary {
       name: row.categoryName,
       isUncategorized: row.categoryIsUncategorized,
     },
+    sourceName: row.sourceName,
   };
 }
 
@@ -197,7 +246,11 @@ function displayText(row: { aiText: string | null; captureText: string | null })
 export async function listDiscoveries(
   { db }: Pick<LibraryDependencies, "db">,
   userId: string,
-  options: { cursor?: string | undefined; reviewStatus?: ReviewStatus | undefined } = {}
+  options: {
+    cursor?: string | undefined;
+    reviewStatus?: ReviewStatus | undefined;
+    sourceId?: string | undefined;
+  } = {}
 ): Promise<LibraryPage> {
   const after = options.cursor ? decodeCursor(options.cursor) : null;
   const rows = await db
@@ -205,10 +258,12 @@ export async function listDiscoveries(
     .from(discoveries)
     .innerJoin(captures, eq(discoveries.captureId, captures.id))
     .innerJoin(categories, eq(discoveries.categoryId, categories.id))
+    .leftJoin(sources, eq(discoveries.sourceId, sources.id))
     .where(
       and(
         eq(discoveries.userId, userId),
         options.reviewStatus ? eq(discoveries.reviewStatus, options.reviewStatus) : undefined,
+        options.sourceId ? eq(discoveries.sourceId, options.sourceId) : undefined,
         after
           ? or(
               lt(discoveries.createdAt, after.createdAt),
@@ -231,6 +286,7 @@ export async function listDiscoveries(
 export type Note = { id: string; text: string; createdAt: Date; updatedAt: Date };
 
 export type Discovery = DiscoverySummary & {
+  source: Source | null;
   notes: Note[];
   /** Trimmed and lower-cased, alphabetical. */
   tags: string[];
@@ -247,6 +303,7 @@ export async function getDiscovery(
     .from(discoveries)
     .innerJoin(captures, eq(discoveries.captureId, captures.id))
     .innerJoin(categories, eq(discoveries.categoryId, categories.id))
+    .leftJoin(sources, eq(discoveries.sourceId, sources.id))
     .where(and(eq(discoveries.userId, userId), eq(discoveries.id, discoveryId)));
   if (!row) return null;
 
@@ -261,8 +318,16 @@ export async function getDiscovery(
     .where(and(eq(notes.userId, userId), eq(notes.discoveryId, discoveryId)))
     .orderBy(desc(notes.createdAt));
 
+  const [source] = row.sourceId
+    ? await db
+        .select({ id: sources.id, kind: sources.kind, name: sources.name, url: sources.url })
+        .from(sources)
+        .where(and(eq(sources.userId, userId), eq(sources.id, row.sourceId)))
+    : [];
+
   return {
     ...toSummary(row),
+    source: source ?? null,
     notes: noteRows,
     tags: await tagsOf({ db }, userId, discoveryId),
   };
