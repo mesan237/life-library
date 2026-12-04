@@ -5,10 +5,17 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, lt, lte } from "drizzle-orm";
 import { getSettings } from "../account";
-import { runTask, summarize, type GatewayDependencies, type GatewayFailure } from "../ai";
+import {
+  extractClaims,
+  runTask,
+  summarize,
+  type GatewayDependencies,
+  type GatewayFailure,
+  type UserContext,
+} from "../ai";
 import type { Database } from "../db";
 import { processingSteps, STEP_KINDS, type STEP_STATUSES } from "../db/schema";
-import { getDiscovery, saveSummary } from "../library";
+import { getDiscovery, saveClaims, saveSummary, type Discovery } from "../library";
 import { log } from "../log";
 
 export type StepKind = (typeof STEP_KINDS)[number];
@@ -40,6 +47,43 @@ const EARLY_TOLERANCE_MS = 5_000;
 const TRANSIENT: ReadonlySet<StepReason> = new Set<StepReason>(["provider_error"]);
 /** Reasons that skip a step rather than fail it. */
 const SKIPPING: ReadonlySet<StepReason> = new Set<StepReason>(["ai_off"]);
+
+/** What a step produced: a result to save with the step's completion, or a reason it did not. */
+type StepOutcome =
+  | { ok: true; promptVersion: string | null; save: (tx: Database) => Promise<unknown> }
+  | { ok: false; reason: StepReason };
+
+type StepContext = { discovery: Discovery; user: UserContext };
+
+/** What each step kind does. Claims and Summary depend only on the Discovery, so they run in parallel. */
+const STEPS: Record<
+  StepKind,
+  (deps: ProcessingDependencies, context: StepContext) => Promise<StepOutcome>
+> = {
+  async claims(deps, { discovery, user }) {
+    // Claims of AI-written Discoveries come from their extraction run (M1 spec, step 1).
+    if (discovery.author === "ai")
+      return { ok: true, promptVersion: null, save: () => Promise.resolve() };
+    // The Capture text only: the Note is the user's commentary (AI spec §3.2).
+    const result = await runTask(deps, extractClaims, { text: discovery.text }, user);
+    if (!result.ok) return result;
+    return {
+      ok: true,
+      promptVersion: result.promptVersion,
+      save: (tx) => saveClaims({ db: tx, clock: deps.clock }, user.id, discovery.id, result.value),
+    };
+  },
+  async summary(deps, { discovery, user }) {
+    const input = { discoveryText: discovery.text, sourceName: discovery.source?.name ?? null };
+    const result = await runTask(deps, summarize, input, user);
+    if (!result.ok) return result;
+    return {
+      ok: true,
+      promptVersion: result.promptVersion,
+      save: (tx) => saveSummary({ db: tx }, user.id, discovery.id, result.value.summary),
+    };
+  },
+};
 
 /**
  * Creates the pending steps of a new Discovery. Meant to run inside the
@@ -114,16 +158,11 @@ export async function runStep(
   ]);
   if (!settings || !discovery) return null; // Deleted while queued.
 
-  const result = await runTask(
-    deps,
-    summarize,
-    { discoveryText: discovery.text, sourceName: discovery.source?.name ?? null },
-    { id: userId, ...settings }
-  );
+  const result = await STEPS[step.kind](deps, { discovery, user: { id: userId, ...settings } });
 
   if (result.ok) {
     await db.transaction(async (tx) => {
-      await saveSummary({ db: tx }, userId, discoveryId, result.value.summary);
+      await result.save(tx);
       await tx
         .update(processingSteps)
         .set({
@@ -211,7 +250,7 @@ export async function retryStep(
   return { ok: false, reason: exists ? "not_retryable" : "not_found" };
 }
 
-export type Step = { kind: StepKind; status: StepStatus; reason: StepReason | null };
+export type Step = { id: string; kind: StepKind; status: StepStatus; reason: StepReason | null };
 
 export type Processing = { status: ProcessingStatus; steps: Step[] };
 
@@ -232,6 +271,7 @@ export async function getProcessing(
 ): Promise<Processing | null> {
   const rows = await db
     .select({
+      id: processingSteps.id,
       kind: processingSteps.kind,
       status: processingSteps.status,
       reason: processingSteps.reason,
@@ -241,6 +281,7 @@ export async function getProcessing(
     .orderBy(asc(processingSteps.kind));
   if (rows.length === 0) return null;
   const steps = rows.map((row) => ({
+    id: row.id,
     kind: row.kind,
     status: row.status,
     // A reason is shown only for a step that ended without a result.

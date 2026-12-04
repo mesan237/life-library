@@ -8,7 +8,7 @@ export const STATUS_LABELS = {
   skipped: "Not processed",
 } as const;
 
-export const STEP_LABELS = { summary: "Summary" } as const;
+export const STEP_LABELS = { claims: "Claims", summary: "Summary" } as const;
 
 /** User-facing message for each reason code (AI spec §4). */
 export const REASON_MESSAGES: Record<string, string> = {

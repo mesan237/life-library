@@ -3,27 +3,27 @@ import type { ModelProvider, ModelRequest } from "../ai";
 type Scripted = { output: unknown } | { failure: "transient" | "invalid_output" | "refused" };
 
 export type FakeModel = ModelProvider & {
-  /** Queues the next responses, in order. */
-  script(...responses: Scripted[]): void;
+  /** Queues the next responses for one task, in order. */
+  script(task: string, ...responses: Scripted[]): void;
   /** Every request the fake received, oldest first. */
   requests: ModelRequest[];
 };
 
 /**
- * A scripted model provider for tests. Each call takes the next scripted
- * response; a call with nothing scripted fails the test.
+ * A scripted model provider for tests. Each call takes the next response
+ * scripted for its task; a call with nothing scripted fails the test.
  */
 export function createFakeModel(): FakeModel {
-  const queue: Scripted[] = [];
+  const queues = new Map<string, Scripted[]>();
   const requests: ModelRequest[] = [];
   return {
     requests,
-    script(...responses) {
-      queue.push(...responses);
+    script(task, ...responses) {
+      queues.set(task, [...(queues.get(task) ?? []), ...responses]);
     },
     generate(request) {
       requests.push(request);
-      const next = queue.shift();
+      const next = queues.get(request.task)?.shift();
       if (!next) throw new Error(`fake model: no response scripted for task ${request.task}`);
       const usage = { inputTokens: 100, outputTokens: 20 };
       return Promise.resolve(

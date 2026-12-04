@@ -1,6 +1,8 @@
 <script lang="ts">
   import LocalDate from "#lib/components/LocalDate.svelte";
+  import RiskBadge from "#lib/components/RiskBadge.svelte";
   import StatusIcon from "#lib/components/StatusIcon.svelte";
+  import { NO_CLAIMS_MESSAGE } from "#lib/risk-wording.ts";
   import { reasonMessage, STATUS_LABELS, STEP_LABELS } from "#lib/processing-wording.ts";
   import { invalidate } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -14,6 +16,7 @@
     Object.fromEntries((processing?.steps ?? []).map((step) => [step.kind, step]))
   );
   let summaryStep = $derived(stepsByKind["summary"]);
+  let claimsStep = $derived(stepsByKind["claims"]);
   let active = $derived(processing?.status === "pending" || processing?.status === "running");
 
   // While something is waiting or running, refresh the status every 5 s without a full reload.
@@ -84,6 +87,24 @@
     </div>
   {:else if summaryStep}
     {@render stepStatus(summaryStep)}
+  {/if}
+</section>
+
+<section aria-labelledby="claims-title">
+  <h2 id="claims-title">Claims</h2>
+  {#if discovery.claims.length > 0}
+    <ul class="claims">
+      {#each discovery.claims as claim (claim.id)}
+        <li>
+          <a href={resolve("/(app)/claims/[id]", { id: claim.id })}>{claim.text}</a>
+          {#if claim.riskLevel !== "low"}<RiskBadge level={claim.riskLevel} />{/if}
+        </li>
+      {/each}
+    </ul>
+  {:else if claimsStep?.status === "completed"}
+    <p class="hint">{NO_CLAIMS_MESSAGE}</p>
+  {:else if claimsStep}
+    {@render stepStatus(claimsStep)}
   {/if}
 </section>
 
@@ -254,6 +275,25 @@
 {/if}
 
 <style>
+  .claims {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+  .claims li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .claims a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    overflow-wrap: anywhere;
+  }
   .small {
     padding: 0.25rem 1rem;
     background: var(--panel);

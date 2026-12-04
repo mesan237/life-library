@@ -205,6 +205,8 @@ export const discoveries = pgTable(
     aiText: text(),
     /** AI-written Summary (AI spec §3.4), saved by the Summary step. */
     summary: text(),
+    /** Language of the Discovery's content, detected when its Claims are extracted. */
+    language: text({ enum: ["en", "fr", "other"] }),
     reviewStatus: text({ enum: ["unreviewed", "kept", "archived"] })
       .notNull()
       .default("unreviewed"),
@@ -227,6 +229,10 @@ export const discoveries = pgTable(
     }),
     index().on(table.categoryId),
     index().on(table.sourceId, table.createdAt),
+    check(
+      "discoveries_language_check",
+      sql`${table.language} is null or ${table.language} in ('en', 'fr', 'other')`
+    ),
     check(
       "discoveries_review_status_check",
       sql`${table.reviewStatus} in ('unreviewed', 'kept', 'archived')`
@@ -296,6 +302,34 @@ export const discoveryTags = pgTable(
   ]
 );
 
+export const RISK_LEVELS = ["low", "elevated", "high"] as const;
+
+/** One checkable assertion of a Discovery, with its Risk level (P12). Written by AI, never edited. */
+export const claims = pgTable(
+  "claims",
+  {
+    id: text().primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    discoveryId: text().notNull(),
+    /** Order within the Discovery, from 0. */
+    position: integer().notNull(),
+    text: text().notNull(),
+    riskLevel: text({ enum: RISK_LEVELS }).notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (table) => [
+    unique().on(table.id, table.userId),
+    unique().on(table.discoveryId, table.position),
+    foreignKey({
+      columns: [table.discoveryId, table.userId],
+      foreignColumns: [discoveries.id, discoveries.userId],
+    }).onDelete("cascade"),
+    check("claims_risk_level_check", sql`${table.riskLevel} in ('low', 'elevated', 'high')`),
+  ]
+);
+
 // AI gateway -----------------------------------------------------------------
 
 /** One row per model call, successful or not (AI spec §1, Metering). Never holds prompt or response text. */
@@ -321,7 +355,7 @@ export const aiUsage = pgTable(
 
 // Processing module ------------------------------------------------------------
 
-export const STEP_KINDS = ["summary"] as const;
+export const STEP_KINDS = ["claims", "summary"] as const;
 export const STEP_STATUSES = ["pending", "running", "completed", "failed", "skipped"] as const;
 
 /** One row per processing step of a Discovery (M1 spec, "Processing steps and statuses"). */
@@ -352,7 +386,7 @@ export const processingSteps = pgTable(
       foreignColumns: [discoveries.id, discoveries.userId],
     }).onDelete("cascade"),
     index().on(table.status, table.nextAttemptAt),
-    check("processing_steps_kind_check", sql`${table.kind} in ('summary')`),
+    check("processing_steps_kind_check", sql`${table.kind} in ('claims', 'summary')`),
     check(
       "processing_steps_status_check",
       sql`${table.status} in ('pending', 'running', 'completed', 'failed', 'skipped')`

@@ -1,5 +1,6 @@
 <script lang="ts">
   import LocalDate from "#lib/components/LocalDate.svelte";
+  import RiskBadge from "#lib/components/RiskBadge.svelte";
   import { resolve } from "$app/paths";
   import type { PageProps } from "./$types";
 
@@ -57,6 +58,7 @@
           <a href={resolve("/(app)/discoveries/[id]", { id: discovery.id })}>
             <span class="text" class:ai={discovery.author === "ai"}>{discovery.text}</span>
             <span class="hint meta">
+              {#if discovery.highestRisk}<RiskBadge level={discovery.highestRisk} />{/if}
               <span>{discovery.category.name}</span>
               <span aria-hidden="true">·</span>
               {#if discovery.sourceName}
