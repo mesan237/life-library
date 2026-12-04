@@ -1,0 +1,2 @@
+# Keep LF in the repository and working copy (Prettier writes LF).
+* text=auto eol=lf
