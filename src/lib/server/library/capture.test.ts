@@ -44,7 +44,7 @@ describe("library: manual capture", () => {
 
     expect(result).toMatchObject({ ok: true, created: true });
     if (!result.ok) return;
-    const discovery = await getDiscovery(deps, userId, result.discoveryId);
+    const discovery = await getDiscovery(deps, userId, result.discoveryId ?? "");
     expect(discovery).toMatchObject({ author: "user", text, reviewStatus: "unreviewed" });
     expect(discovery?.notes.map((n) => n.text)).toEqual([note]);
   });
@@ -55,7 +55,7 @@ describe("library: manual capture", () => {
       note: "   ",
     });
     if (!result.ok) throw new Error(result.reason);
-    expect((await getDiscovery(deps, userId, result.discoveryId))?.notes).toEqual([]);
+    expect((await getDiscovery(deps, userId, result.discoveryId ?? ""))?.notes).toEqual([]);
   });
 
   it("stores a capture sent twice only once", async () => {
@@ -147,7 +147,7 @@ describe("library: manual capture", () => {
     const result = await capture(alice, "Private to Alice", { note: "Alice's note" });
     if (!result.ok) throw new Error(result.reason);
 
-    expect(await getDiscovery(deps, bob, result.discoveryId)).toBeNull();
+    expect(await getDiscovery(deps, bob, result.discoveryId ?? "")).toBeNull();
     expect((await listDiscoveries(deps, bob)).discoveries).toEqual([]);
     expect((await listDiscoveries(deps, alice)).discoveries).toHaveLength(1);
   });

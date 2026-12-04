@@ -2,7 +2,7 @@
 // Tags, review and search. It owns everything the user entered.
 // Every operation takes the acting user's id and only ever touches that user's rows.
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, lt, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, lt, or } from "drizzle-orm";
 import * as z from "zod";
 import type { Clock } from "../clock";
 import type { Database } from "../db";
@@ -30,7 +30,9 @@ export type TextCaptureInput = z.input<typeof textCaptureInput>;
 export type CaptureFailure = "text_empty" | "text_too_long" | "note_too_long" | "invalid_key";
 
 export type CaptureResult =
-  { ok: true; discoveryId: string; created: boolean } | { ok: false; reason: CaptureFailure };
+  /** `discoveryId` is null when the key was seen before and its Discovery has since been deleted. */
+  | { ok: true; discoveryId: string | null; created: boolean }
+  | { ok: false; reason: CaptureFailure };
 
 /** True when the input is one web address and nothing else, as when a link is pasted. */
 export function isSingleUrl(input: string): boolean {
@@ -88,8 +90,7 @@ export async function captureText(
         .where(and(eq(captures.userId, userId), eq(captures.idempotencyKey, idempotencyKey)))
         .orderBy(asc(discoveries.createdAt))
         .limit(1);
-      if (!existing) throw new Error("capture exists without its Discovery");
-      return { ok: true, discoveryId: existing.id, created: false };
+      return { ok: true, discoveryId: existing?.id ?? null, created: false };
     }
 
     const discoveryId = randomUUID();
@@ -116,9 +117,13 @@ export type DiscoveryText = {
   text: string;
 };
 
+export const REVIEW_STATUSES = ["unreviewed", "kept", "archived"] as const;
+export type ReviewStatus = (typeof REVIEW_STATUSES)[number];
+
 export type DiscoverySummary = DiscoveryText & {
   id: string;
   createdAt: Date;
+  reviewStatus: ReviewStatus;
 };
 
 export type LibraryPage = {
@@ -147,13 +152,14 @@ function displayText(row: { aiText: string | null; captureText: string | null })
 export async function listDiscoveries(
   { db }: Pick<LibraryDependencies, "db">,
   userId: string,
-  options: { cursor?: string | undefined } = {}
+  options: { cursor?: string | undefined; reviewStatus?: ReviewStatus | undefined } = {}
 ): Promise<LibraryPage> {
   const after = options.cursor ? decodeCursor(options.cursor) : null;
   const rows = await db
     .select({
       id: discoveries.id,
       createdAt: discoveries.createdAt,
+      reviewStatus: discoveries.reviewStatus,
       aiText: discoveries.aiText,
       captureText: captures.text,
     })
@@ -162,6 +168,7 @@ export async function listDiscoveries(
     .where(
       and(
         eq(discoveries.userId, userId),
+        options.reviewStatus ? eq(discoveries.reviewStatus, options.reviewStatus) : undefined,
         after
           ? or(
               lt(discoveries.createdAt, after.createdAt),
@@ -176,7 +183,12 @@ export async function listDiscoveries(
   const page = rows.slice(0, LIMITS.pageSize);
   const last = page.at(-1);
   return {
-    discoveries: page.map((row) => ({ id: row.id, createdAt: row.createdAt, ...displayText(row) })),
+    discoveries: page.map((row) => ({
+      id: row.id,
+      createdAt: row.createdAt,
+      reviewStatus: row.reviewStatus,
+      ...displayText(row),
+    })),
     nextCursor: rows.length > LIMITS.pageSize && last ? encodeCursor(last) : null,
   };
 }
@@ -184,7 +196,6 @@ export async function listDiscoveries(
 export type Note = { id: string; text: string; createdAt: Date; updatedAt: Date };
 
 export type Discovery = DiscoverySummary & {
-  reviewStatus: "unreviewed" | "kept" | "archived";
   notes: Note[];
 };
 
@@ -225,4 +236,117 @@ export async function getDiscovery(
     ...displayText(row),
     notes: noteRows,
   };
+}
+
+/** How many of the user's Discoveries have each review status. */
+export async function countByReviewStatus(
+  { db }: Pick<LibraryDependencies, "db">,
+  userId: string
+): Promise<Record<ReviewStatus, number>> {
+  const rows = await db
+    .select({ status: discoveries.reviewStatus, total: count() })
+    .from(discoveries)
+    .where(eq(discoveries.userId, userId))
+    .groupBy(discoveries.reviewStatus);
+  const counts: Record<ReviewStatus, number> = { unreviewed: 0, kept: 0, archived: 0 };
+  for (const row of rows) counts[row.status] = row.total;
+  return counts;
+}
+
+/** Sets the review status the user chose (P16). Returns false if the Discovery is not theirs. */
+export async function setReviewStatus(
+  { db }: Pick<LibraryDependencies, "db">,
+  userId: string,
+  discoveryId: string,
+  status: ReviewStatus
+): Promise<boolean> {
+  const updated = await db
+    .update(discoveries)
+    .set({ reviewStatus: status })
+    .where(and(eq(discoveries.userId, userId), eq(discoveries.id, discoveryId)))
+    .returning({ id: discoveries.id });
+  return updated.length > 0;
+}
+
+/**
+ * Deletes a Discovery with everything that belongs to it (Notes now; Claims,
+ * Evaluations, Evidence and Tag links later). The Capture and any Source stay.
+ * Returns false if the Discovery is not theirs.
+ */
+export async function deleteDiscovery(
+  { db }: Pick<LibraryDependencies, "db">,
+  userId: string,
+  discoveryId: string
+): Promise<boolean> {
+  const deleted = await db
+    .delete(discoveries)
+    .where(and(eq(discoveries.userId, userId), eq(discoveries.id, discoveryId)))
+    .returning({ id: discoveries.id });
+  return deleted.length > 0;
+}
+
+const noteText = z
+  .string()
+  .max(LIMITS.noteLength)
+  .refine((text) => text.trim().length > 0, "empty");
+
+export type NoteFailure = "not_found" | "text_empty" | "text_too_long";
+
+function noteFailure(error: z.ZodError): NoteFailure {
+  return error.issues[0]?.code === "too_big" ? "text_too_long" : "text_empty";
+}
+
+/** Adds one of the user's own Notes to their Discovery, stored as typed. */
+export async function addNote(
+  { db, clock }: LibraryDependencies,
+  userId: string,
+  discoveryId: string,
+  text: string
+): Promise<{ ok: true; noteId: string } | { ok: false; reason: NoteFailure }> {
+  const parsed = noteText.safeParse(text);
+  if (!parsed.success) return { ok: false, reason: noteFailure(parsed.error) };
+
+  const [discovery] = await db
+    .select({ id: discoveries.id })
+    .from(discoveries)
+    .where(and(eq(discoveries.userId, userId), eq(discoveries.id, discoveryId)));
+  if (!discovery) return { ok: false, reason: "not_found" };
+
+  const now = clock.now();
+  const noteId = randomUUID();
+  await db
+    .insert(notes)
+    .values({ id: noteId, userId, discoveryId, text: parsed.data, createdAt: now, updatedAt: now });
+  return { ok: true, noteId };
+}
+
+/** Replaces the text of one of the user's Notes. */
+export async function editNote(
+  { db, clock }: LibraryDependencies,
+  userId: string,
+  noteId: string,
+  text: string
+): Promise<{ ok: true } | { ok: false; reason: NoteFailure }> {
+  const parsed = noteText.safeParse(text);
+  if (!parsed.success) return { ok: false, reason: noteFailure(parsed.error) };
+
+  const updated = await db
+    .update(notes)
+    .set({ text: parsed.data, updatedAt: clock.now() })
+    .where(and(eq(notes.userId, userId), eq(notes.id, noteId)))
+    .returning({ id: notes.id });
+  return updated.length > 0 ? { ok: true } : { ok: false, reason: "not_found" };
+}
+
+/** Deletes one of the user's Notes. Returns false if it is not theirs. */
+export async function deleteNote(
+  { db }: Pick<LibraryDependencies, "db">,
+  userId: string,
+  noteId: string
+): Promise<boolean> {
+  const deleted = await db
+    .delete(notes)
+    .where(and(eq(notes.userId, userId), eq(notes.id, noteId)))
+    .returning({ id: notes.id });
+  return deleted.length > 0;
 }

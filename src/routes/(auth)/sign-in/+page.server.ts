@@ -1,3 +1,4 @@
+import { formText } from "#lib/server/forms.ts";
 import { signIn } from "#lib/server/account/index.ts";
 import { getApp } from "#lib/server/app.ts";
 import { fail, redirect } from "@sveltejs/kit";
@@ -6,12 +7,7 @@ import type { Actions } from "./$types";
 export const actions: Actions = {
   default: async ({ request }) => {
     const form = await request.formData();
-    const email = form.get("email");
-    const password = form.get("password");
-    const input = {
-      email: typeof email === "string" ? email : "",
-      password: typeof password === "string" ? password : "",
-    };
+    const input = { email: formText(form, "email"), password: formText(form, "password") };
 
     const { auth } = await getApp();
     const result = await signIn(auth, input, request.headers);
