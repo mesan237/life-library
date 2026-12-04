@@ -1,7 +1,10 @@
 <script lang="ts">
+  import { SOURCE_KIND_LABELS } from "#lib/source-kinds.ts";
+  import { resolve } from "$app/paths";
   import type { PageProps } from "./$types";
 
   let { data, form }: PageProps = $props();
+  const kinds = Object.entries(SOURCE_KIND_LABELS);
 </script>
 
 <svelte:head>
@@ -20,6 +23,58 @@
   <label for="text">What did you learn?</label>
   <textarea id="text" name="text" rows="6" maxlength="10000" required>{form?.text ?? ""}</textarea>
 
+  <fieldset class="source">
+    <legend>Source <span class="optional">(optional)</span></legend>
+    {#if data.presetSource}
+      <input type="hidden" name="sourceId" value={data.presetSource.id} />
+      <p class="preset">
+        <strong>{data.presetSource.name}</strong>
+        <a href={resolve("/(app)/capture")}>Change</a>
+      </p>
+    {:else}
+      <label for="source-name">Where did you learn it?</label>
+      <input
+        type="text"
+        id="source-name"
+        name="sourceName"
+        list="source-names"
+        autocomplete="off"
+        maxlength="200"
+        value={form?.sourceName ?? ""}
+        aria-describedby="source-hint"
+      />
+      <datalist id="source-names">
+        {#each data.sourceNames as name (name)}
+          <option value={name}></option>
+        {/each}
+      </datalist>
+      <p id="source-hint" class="hint">
+        Pick one of your Sources as you type, or name a new one, such as a person or a book.
+      </p>
+      <div class="new-source">
+        <div>
+          <label for="source-kind">Kind, if it's new</label>
+          <select id="source-kind" name="sourceKind">
+            {#each kinds as [value, label] (value)}
+              <option {value} selected={(form?.sourceKind ?? "person") === value}>{label}</option>
+            {/each}
+          </select>
+        </div>
+        <div>
+          <label for="source-url">Web address <span class="optional">(optional)</span></label>
+          <input
+            type="text"
+            id="source-url"
+            name="sourceUrl"
+            inputmode="url"
+            maxlength="2000"
+            value={form?.sourceUrl ?? ""}
+          />
+        </div>
+      </div>
+    {/if}
+  </fieldset>
+
   <label for="note">Note <span class="optional">(optional)</span></label>
   <textarea id="note" name="note" rows="3" maxlength="10000" aria-describedby="note-hint"
     >{form?.note ?? ""}</textarea
@@ -30,6 +85,30 @@
 </form>
 
 <style>
+  .source {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin: 1rem 0 0;
+    padding: 0 1rem 1rem;
+  }
+  .source legend {
+    font-weight: 600;
+    padding: 0 0.25rem;
+  }
+  .preset {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+    min-height: 44px;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .new-source {
+    display: grid;
+    gap: 0 1rem;
+    grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  }
   .optional {
     font-weight: 400;
     color: var(--muted);

@@ -162,6 +162,33 @@ export const categories = pgTable(
   ]
 );
 
+export const SOURCE_KINDS = ["person", "book", "url", "other"] as const;
+
+/**
+ * Where Discoveries came from (P20). Optional on a Discovery and reusable across
+ * many. Never deleted with a Discovery.
+ */
+export const sources = pgTable(
+  "sources",
+  {
+    id: text().primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: text({ enum: SOURCE_KINDS }).notNull(),
+    name: text().notNull(),
+    url: text(),
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (table) => [
+    unique().on(table.id, table.userId),
+    index("sources_user_id_lower_name_index").on(table.userId, sql`lower(${table.name})`),
+    check("sources_kind_check", sql`${table.kind} in ('person', 'book', 'url', 'other')`),
+    check("sources_name_check", sql`length(${table.name}) > 0`),
+    check("sources_url_check", sql`${table.kind} <> 'url' or ${table.url} is not null`),
+  ]
+);
+
 export const discoveries = pgTable(
   "discoveries",
   {
@@ -171,6 +198,7 @@ export const discoveries = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     captureId: text().notNull(),
     categoryId: text().notNull(),
+    sourceId: text(),
     /** AI-written text, for Discoveries extracted from a Source. Manual Discoveries show their Capture's text. */
     aiText: text(),
     reviewStatus: text({ enum: ["unreviewed", "kept", "archived"] })
@@ -189,7 +217,12 @@ export const discoveries = pgTable(
       foreignColumns: [categories.id, categories.userId],
     }),
     index().on(table.userId, table.createdAt, table.id),
+    foreignKey({
+      columns: [table.sourceId, table.userId],
+      foreignColumns: [sources.id, sources.userId],
+    }),
     index().on(table.categoryId),
+    index().on(table.sourceId, table.createdAt),
     check(
       "discoveries_review_status_check",
       sql`${table.reviewStatus} in ('unreviewed', 'kept', 'archived')`

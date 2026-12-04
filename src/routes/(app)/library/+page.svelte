@@ -21,7 +21,10 @@
 
 <div class="heading">
   <h1>Library</h1>
-  <a href={resolve("/(app)/categories")}>Categories</a>
+  <nav class="sections" aria-label="Organise">
+    <a href={resolve("/(app)/sources")}>Sources</a>
+    <a href={resolve("/(app)/categories")}>Categories</a>
+  </nav>
 </div>
 
 {#if data.justDeleted}
@@ -56,6 +59,10 @@
             <span class="hint meta">
               <span>{discovery.category.name}</span>
               <span aria-hidden="true">·</span>
+              {#if discovery.sourceName}
+                <span class="source">{discovery.sourceName}</span>
+                <span aria-hidden="true">·</span>
+              {/if}
               <LocalDate date={discovery.createdAt} />
             </span>
           </a>
@@ -91,6 +98,13 @@
     align-items: baseline;
     justify-content: space-between;
     gap: 1rem;
+  }
+  .sections {
+    display: flex;
+    gap: 1rem;
+  }
+  .source {
+    overflow-wrap: anywhere;
   }
   .heading a {
     display: inline-flex;
