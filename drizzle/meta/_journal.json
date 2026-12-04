@@ -15,6 +15,13 @@
       "when": 1796369679683,
       "tag": "0001_account_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796371050418,
+      "tag": "0002_library_captures",
+      "breakpoints": true
     }
   ]
 }
