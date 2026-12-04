@@ -2,9 +2,9 @@
 
 What every AI task in M1 receives, what it must return, the rules its prompt follows, and how its output is checked before anything is saved. It is written for whoever implements the Processing and Evaluation modules and the AI gateway.
 
-Vocabulary follows [GLOSSARY.md](../GLOSSARY.md). This document refines the [M1 spec](tickets/m1-knowledge-foundation/spec.md) and does not override it, [PRODUCT.md](PRODUCT.md) or the ADRs. Decisions it adds are listed at the end for confirmation.
+Vocabulary follows [GLOSSARY.md](../GLOSSARY.md). This document refines the [M1 spec](tickets/m1-knowledge-foundation/spec.md) and does not override it, [PRODUCT.md](PRODUCT.md) or the ADRs. Decisions it adds are listed at the end.
 
-Status: **draft**, awaiting the user's confirmation of the decisions at the end.
+Status: **accepted** by the user on 2026-12-04. Wording marked for Product HQ review may still change.
 
 ## 1. The AI gateway contract
 
@@ -212,7 +212,7 @@ A failed or skipped step, extraction run, or Evaluation stores one of these code
 - **Automated tests** use the scripted model-provider fake (spec, Testing Decisions). For each task they cover a valid output, a schema failure, and each task check above, including: an id not sent, *Mixed* with one side empty, a Category id not in the list, an invented dose, `risk_uncertain` raising the level, and truncation of long content.
 - **Evaluation set (not in CI):** about 30 hand-written Claims with known answers (well-studied, disproven, unstudied, mixed, French-language), run against the real model by a script before each prompt or model change. The output is reviewed by hand and the results kept in `docs/research/`. Prompt wording is not unit-tested.
 
-## Decisions this document adds, which need confirmation
+## Decisions this document adds (confirmed 2026-12-04)
 
 1. **Language of AI text:** Claims and Discovery text stay in the content's language; Summaries and explanations use the user's preferred language.
 2. **Content cap:** fetched content is cut at 60,000 tokens, and the cut is recorded.

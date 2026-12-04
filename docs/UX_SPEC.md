@@ -2,9 +2,9 @@
 
 The screens of M1, how the user moves between them, the states each one shows, and the wording for errors, Verdicts and risk. It is written for whoever builds the SvelteKit pages and components.
 
-Vocabulary follows [GLOSSARY.md](../GLOSSARY.md); the interface uses the same terms. This document refines the [M1 spec](tickets/m1-knowledge-foundation/spec.md) and the [AI spec](AI_SPEC.md) and does not override them or [PRODUCT.md](PRODUCT.md). Decisions it adds are listed at the end for confirmation.
+Vocabulary follows [GLOSSARY.md](../GLOSSARY.md); the interface uses the same terms. This document refines the [M1 spec](tickets/m1-knowledge-foundation/spec.md) and the [AI spec](AI_SPEC.md) and does not override them or [PRODUCT.md](PRODUCT.md). Decisions it adds are listed at the end.
 
-Status: **draft**, awaiting the user's confirmation of the decisions at the end.
+Status: **accepted** by the user on 2026-12-04. Wording marked for Product HQ review may still change.
 
 ## 1. Principles
 
@@ -208,7 +208,7 @@ The Risk and medical wording needs Product HQ review, and ideally review by some
 - Lists paginate; nothing loads all of a library at once.
 - Dates are shown in the device's locale and time zone.
 
-## Decisions this document adds, which need confirmation
+## Decisions this document adds (confirmed 2026-12-04)
 
 1. **Navigation:** four items (Library, Capture, Search, Settings); Sources and Categories reached from the Library.
 2. **One Capture box** that detects text or URL, with the transcript field shown only for YouTube links.
