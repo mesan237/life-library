@@ -184,7 +184,7 @@ export async function setDiscoveryCategory(
   if (!category) return { ok: false, reason: "category_not_found" };
   const updated = await db
     .update(discoveries)
-    .set({ categoryId })
+    .set({ categoryId, categoryChosenByUser: true })
     .where(and(eq(discoveries.userId, userId), eq(discoveries.id, discoveryId)))
     .returning({ id: discoveries.id });
   return updated.length > 0 ? { ok: true } : { ok: false, reason: "discovery_not_found" };
@@ -226,23 +226,70 @@ export async function addTags(
       .where(and(eq(discoveries.userId, userId), eq(discoveries.id, discoveryId)));
     if (!discovery) return false;
 
-    const now = clock.now();
-    await tx
-      .insert(tags)
-      .values(names.map((name) => ({ id: randomUUID(), userId, name, createdAt: now })))
-      .onConflictDoNothing({ target: [tags.userId, tags.name] });
-    const tagRows = await tx
-      .select({ id: tags.id })
-      .from(tags)
-      .where(and(eq(tags.userId, userId), inArray(tags.name, names)));
-    await tx
-      .insert(discoveryTags)
-      .values(tagRows.map((tag) => ({ discoveryId, tagId: tag.id, userId })))
-      .onConflictDoNothing();
+    await attachTags(tx, userId, discoveryId, names, clock.now());
     return true;
   });
   if (!found) return { ok: false, reason: "not_found" };
   return { ok: true, tags: await tagsOf({ db }, userId, discoveryId) };
+}
+
+/** Attaches already-normalised Tags to a Discovery the caller has checked, creating new ones. */
+async function attachTags(
+  db: Database,
+  userId: string,
+  discoveryId: string,
+  names: string[],
+  now: Date
+): Promise<void> {
+  if (names.length === 0) return;
+  await db
+    .insert(tags)
+    .values(names.map((name) => ({ id: randomUUID(), userId, name, createdAt: now })))
+    .onConflictDoNothing({ target: [tags.userId, tags.name] });
+  const tagRows = await db
+    .select({ id: tags.id })
+    .from(tags)
+    .where(and(eq(tags.userId, userId), inArray(tags.name, names)));
+  await db
+    .insert(discoveryTags)
+    .values(tagRows.map((tag) => ({ discoveryId, tagId: tag.id, userId })))
+    .onConflictDoNothing();
+}
+
+/**
+ * Saves an AI categorization (P17): files the Discovery under the chosen
+ * Category unless the user already picked one by hand, and adds the suggested
+ * Tags, normalised as the user's own. Tags already there, including ones the
+ * user added, are kept. Pass a transaction as `db` to save it with the step that
+ * produced it. Returns false if the Discovery or the Category no longer exists.
+ */
+export async function saveCategorization(
+  { db, clock }: Deps & { clock: Clock },
+  userId: string,
+  discoveryId: string,
+  result: { categoryId: string; tags: string[] }
+): Promise<boolean> {
+  const [discovery] = await db
+    .select({ chosenByUser: discoveries.categoryChosenByUser })
+    .from(discoveries)
+    .where(and(eq(discoveries.userId, userId), eq(discoveries.id, discoveryId)));
+  if (!discovery) return false;
+  if (!discovery.chosenByUser) {
+    const [category] = await db
+      .select({ id: categories.id })
+      .from(categories)
+      .where(and(eq(categories.userId, userId), eq(categories.id, result.categoryId)));
+    if (!category) return false;
+    await db
+      .update(discoveries)
+      .set({ categoryId: category.id })
+      .where(and(eq(discoveries.userId, userId), eq(discoveries.id, discoveryId)));
+  }
+  const names = [...new Set(result.tags.map(normalizeTag))].filter(
+    (name) => name.length > 0 && name.length <= TAG_LIMITS.nameLength
+  );
+  await attachTags(db, userId, discoveryId, names, clock.now());
+  return true;
 }
 
 /** Removes one Tag from one of the user's Discoveries. Returns false if there was nothing to remove. */
@@ -273,7 +320,8 @@ export async function removeTag(
 /** The user's Tags that are on at least one Discovery, most used first. */
 export async function listTags(
   { db }: Deps,
-  userId: string
+  userId: string,
+  { limit = 500 }: { limit?: number } = {}
 ): Promise<Array<{ name: string; discoveryCount: number }>> {
   return db
     .select({ name: tags.name, discoveryCount: count(discoveryTags.discoveryId) })
@@ -281,5 +329,6 @@ export async function listTags(
     .innerJoin(discoveryTags, eq(discoveryTags.tagId, tags.id))
     .where(eq(tags.userId, userId))
     .groupBy(tags.id)
-    .orderBy(desc(count(discoveryTags.discoveryId)), asc(tags.name));
+    .orderBy(desc(count(discoveryTags.discoveryId)), asc(tags.name))
+    .limit(limit);
 }

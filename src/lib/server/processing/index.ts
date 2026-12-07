@@ -3,9 +3,10 @@
 // "run step X", and running a step starts by claiming it, so a job delivered
 // twice does nothing the second time.
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, inArray, lt, lte } from "drizzle-orm";
+import { and, eq, inArray, lt, lte } from "drizzle-orm";
 import { getSettings } from "../account";
 import {
+  categorize,
   extractClaims,
   runTask,
   summarize,
@@ -15,7 +16,15 @@ import {
 } from "../ai";
 import type { Database } from "../db";
 import { processingSteps, STEP_KINDS, type STEP_STATUSES } from "../db/schema";
-import { getDiscovery, saveClaims, saveSummary, type Discovery } from "../library";
+import {
+  getDiscovery,
+  listCategories,
+  listTags,
+  saveCategorization,
+  saveClaims,
+  saveSummary,
+  type Discovery,
+} from "../library";
 import { log } from "../log";
 
 export type StepKind = (typeof STEP_KINDS)[number];
@@ -71,6 +80,35 @@ const STEPS: Record<
       ok: true,
       promptVersion: result.promptVersion,
       save: (tx) => saveClaims({ db: tx, clock: deps.clock }, user.id, discovery.id, result.value),
+    };
+  },
+  async categorization(deps, { discovery, user }) {
+    const [categories, tags] = await Promise.all([
+      listCategories(deps, user.id),
+      listTags(deps, user.id, { limit: 50 }),
+    ]);
+    // Short local ids for the model, mapped back to the user's Categories.
+    const local = categories.map((category, index) => ({
+      id: `c${String(index + 1)}`,
+      name: category.name,
+      categoryId: category.id,
+    }));
+    const input = {
+      discoveryText: discovery.text,
+      categories: local.map(({ id, name }) => ({ id, name })),
+      tags: tags.map((tag) => tag.name),
+    };
+    const result = await runTask(deps, categorize, input, user);
+    if (!result.ok) return result;
+    const categoryId = local.find((c) => c.id === result.value.category_id)?.categoryId ?? "";
+    return {
+      ok: true,
+      promptVersion: result.promptVersion,
+      save: (tx) =>
+        saveCategorization({ db: tx, clock: deps.clock }, user.id, discovery.id, {
+          categoryId,
+          tags: result.value.tags,
+        }),
     };
   },
   async summary(deps, { discovery, user }) {
@@ -277,8 +315,8 @@ export async function getProcessing(
       reason: processingSteps.reason,
     })
     .from(processingSteps)
-    .where(and(eq(processingSteps.userId, userId), eq(processingSteps.discoveryId, discoveryId)))
-    .orderBy(asc(processingSteps.kind));
+    .where(and(eq(processingSteps.userId, userId), eq(processingSteps.discoveryId, discoveryId)));
+  rows.sort((a, b) => STEP_KINDS.indexOf(a.kind) - STEP_KINDS.indexOf(b.kind));
   if (rows.length === 0) return null;
   const steps = rows.map((row) => ({
     id: row.id,

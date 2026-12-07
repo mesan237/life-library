@@ -22,6 +22,7 @@ export {
 export { parseModelConfig, type ModelConfig } from "./models";
 export { echoProvider } from "./dev-provider";
 export { summarize, type SummarizeInput } from "./tasks/summarize";
+export { categorize, type CategorizeInput } from "./tasks/categorize";
 export {
   extractClaims,
   storedRiskLevel,
@@ -73,9 +74,10 @@ export async function runTask<Input, Output>(
     result = { ok: false, reason: reason[response.failure] };
   } else {
     const parsed = task.schema.safeParse(response.output);
-    result = parsed.success
-      ? { ok: true, value: parsed.data, promptVersion: task.promptVersion }
-      : { ok: false, reason: "invalid_output" };
+    result =
+      parsed.success && (task.check?.(parsed.data, input) ?? true)
+        ? { ok: true, value: parsed.data, promptVersion: task.promptVersion }
+        : { ok: false, reason: "invalid_output" };
   }
 
   await db.insert(aiUsage).values({
