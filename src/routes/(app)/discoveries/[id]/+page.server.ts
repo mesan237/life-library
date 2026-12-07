@@ -17,6 +17,7 @@ import {
   type NoteFailure,
   type ReviewStatus,
 } from "#lib/server/library/index.ts";
+import { nextMonthStart } from "#lib/server/ai/index.ts";
 import { getProcessing, retryStep } from "#lib/server/processing/index.ts";
 import { error, fail, redirect } from "@sveltejs/kit";
 import type { Actions, PageServerLoad } from "./$types";
@@ -37,13 +38,14 @@ export const load: PageServerLoad = async ({ locals, params, url, depends }) => 
   // The page polls this while processing runs (UX spec §4).
   depends("app:processing");
   const user = requireUser(locals);
-  const { db } = await getApp();
+  const { db, clock } = await getApp();
   const discovery = await getDiscovery({ db }, user.id, params.id);
   if (!discovery) error(404, "Discovery not found");
   return {
     discovery,
     categories: await listCategories({ db }, user.id),
     processing: await getProcessing({ db }, user.id, discovery.id),
+    quotaResetsOn: nextMonthStart(clock.now()),
     justCaptured: url.searchParams.has("captured"),
     confirmDelete: url.searchParams.has("delete"),
     editingNoteId: url.searchParams.get("editNote"),

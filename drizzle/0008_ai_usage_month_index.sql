@@ -1,0 +1,1 @@
+CREATE INDEX "ai_usage_created_at_index" ON "ai_usage" USING btree ("created_at");

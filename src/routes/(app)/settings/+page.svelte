@@ -1,4 +1,5 @@
 <script lang="ts">
+  import QuotaNotice from "#lib/components/QuotaNotice.svelte";
   import { resolve } from "$app/paths";
   import type { PageProps } from "./$types";
 
@@ -44,6 +45,13 @@
   <p><button type="submit">Save settings</button></p>
 </form>
 
+<section class="panel" aria-labelledby="quota-title">
+  <h2 id="quota-title">AI quota</h2>
+  <meter id="quota" min="0" max="1" low="0.8" high="0.95" optimum="0" value={data.quota.share}
+  ></meter>
+  <p><label for="quota" class="quota-text"><QuotaNotice {...data.quota} /></label></p>
+</section>
+
 <section class="panel">
   <p>Signed in as <strong>{data.email}</strong></p>
   <form method="POST" action="?/signOut">
@@ -71,6 +79,14 @@
     margin: 0;
   }
   .switch label {
+    margin: 0;
+  }
+  meter {
+    width: 100%;
+    height: 1rem;
+  }
+  .quota-text {
+    font-weight: 400;
     margin: 0;
   }
   .toast {

@@ -8,6 +8,7 @@ import type { Database } from "../db";
 import { aiUsage } from "../db/schema";
 import { log } from "../log";
 import { echoProvider } from "./dev-provider";
+import { spentThisMonth, type AiLimits } from "./limits";
 import { estimateCost, type ModelConfig } from "./models";
 import { createAiSdkProvider, sdkModels, type ModelProvider, type ProviderKeys } from "./provider";
 import type { TaskDefinition, UserContext } from "./task";
@@ -20,6 +21,15 @@ export {
   type ProviderKeys,
 } from "./provider";
 export { parseModelConfig, type ModelConfig } from "./models";
+export {
+  DEFAULT_LIMITS,
+  getQuotaStatus,
+  monthStart,
+  nextMonthStart,
+  parseAiLimits,
+  type AiLimits,
+  type QuotaStatus,
+} from "./limits";
 export { echoProvider } from "./dev-provider";
 export { summarize, type SummarizeInput } from "./tasks/summarize";
 export { categorize, type CategorizeInput } from "./tasks/categorize";
@@ -32,7 +42,13 @@ export {
 export { contentBlock, type Language, type TaskDefinition, type UserContext } from "./task";
 
 /** Reason codes the gateway returns (AI spec §4). */
-export type GatewayFailure = "ai_off" | "provider_error" | "invalid_output" | "model_refused";
+export type GatewayFailure =
+  | "ai_off"
+  | "quota_reached"
+  | "global_cap_reached"
+  | "provider_error"
+  | "invalid_output"
+  | "model_refused";
 
 export type TaskResult<Output> =
   { ok: true; value: Output; promptVersion: string } | { ok: false; reason: GatewayFailure };
@@ -42,10 +58,16 @@ export type GatewayDependencies = {
   clock: Clock;
   provider: ModelProvider;
   models: ModelConfig;
+  limits: AiLimits;
 };
 
+/** Rough tokens for a prompt: 3 characters per token, on the cautious side of the usual 4. */
+function estimateTokens(text: string): number {
+  return Math.ceil(text.length / 3);
+}
+
 export async function runTask<Input, Output>(
-  { db, clock, provider, models }: GatewayDependencies,
+  { db, clock, provider, models, limits }: GatewayDependencies,
   task: TaskDefinition<Input, Output>,
   input: Input,
   user: UserContext
@@ -54,6 +76,26 @@ export async function runTask<Input, Output>(
   if (!user.aiEnabled) return { ok: false, reason: "ai_off" };
 
   const { system, prompt } = task.prompt(input, user);
+
+  // Refuse a call that could take the user or everyone over budget (AI spec §5):
+  // its worst case is the whole prompt plus the task's output-token limit.
+  const now = clock.now();
+  const worstCase = estimateCost(models.model, {
+    inputTokens: estimateTokens(system) + estimateTokens(prompt),
+    outputTokens: task.maxOutputTokens,
+  });
+  const [userSpent, globalSpent] = await Promise.all([
+    spentThisMonth(db, now, user.id),
+    spentThisMonth(db, now),
+  ]);
+  if (globalSpent + worstCase > limits.globalMonthlyCapUsd) {
+    // The operator's alert (M1 spec, "Quota and spending"): AI work pauses for everyone.
+    log.error("ai.global_cap_reached", { capUsd: limits.globalMonthlyCapUsd, task: task.name });
+    return { ok: false, reason: "global_cap_reached" };
+  }
+  if (userSpent + worstCase > limits.userMonthlyBudgetUsd)
+    return { ok: false, reason: "quota_reached" };
+
   const response = await provider.generate({
     task: task.name,
     model: models.model,

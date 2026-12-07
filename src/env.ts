@@ -31,4 +31,13 @@ export const variables = defineEnvVars({
     description: "Anthropic API key (beta), when AI_MODEL starts with anthropic:",
     schema: z.string().optional(),
   },
+  AI_USER_MONTHLY_BUDGET_USD: {
+    description: "Each user's monthly AI budget in USD (P9). Default 1",
+    schema: z.string().optional(),
+  },
+  AI_GLOBAL_MONTHLY_CAP_USD: {
+    description:
+      "The operator's monthly cap on all AI spending in USD, kept below the provider's own hard limit (P6). Default 8",
+    schema: z.string().optional(),
+  },
 });

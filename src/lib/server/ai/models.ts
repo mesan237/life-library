@@ -6,8 +6,9 @@ export const PRICES: Record<string, { input: number; output: number }> = {
   // Free tier during development; priced as the paid tier so quotas behave as in the beta.
   "google:gemini-2.5-flash-lite": { input: 0.1, output: 0.4 },
   "anthropic:claude-haiku-5-5": { input: 0.1, output: 0.5 },
-  // A scripted stand-in for local development without an API key (PGlite only).
-  "fake:echo": { input: 0, output: 0 },
+  // A stand-in for local development without an API key (PGlite only). Priced like
+  // Haiku so budget checks behave as in the beta; it reports no tokens, so it never spends.
+  "fake:echo": { input: 0.1, output: 0.5 },
 };
 
 export type ModelConfig = {

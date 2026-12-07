@@ -1,5 +1,5 @@
 // Worker process entry point: `npm run worker`. Runs beside the web process (ADR 0003).
-import { createModelProvider, parseModelConfig } from "../lib/server/ai";
+import { createModelProvider, parseAiLimits, parseModelConfig } from "../lib/server/ai";
 import { systemClock } from "../lib/server/clock";
 import { connectDatabase } from "../lib/server/db";
 import { log } from "../lib/server/log";
@@ -24,6 +24,11 @@ const provider = createModelProvider(
   { allowFake: false }
 );
 
+const limits = parseAiLimits({
+  userMonthlyBudgetUsd: process.env["AI_USER_MONTHLY_BUDGET_USD"],
+  globalMonthlyCapUsd: process.env["AI_GLOBAL_MONTHLY_CAP_USD"],
+});
+
 const { db, close } = await connectDatabase(connectionString);
 const boss = await startWorker({ connectionString });
 await registerProcessingWorker(boss, {
@@ -31,6 +36,7 @@ await registerProcessingWorker(boss, {
   clock: systemClock,
   provider,
   models,
+  limits,
   queue: bossQueue(boss),
 });
 

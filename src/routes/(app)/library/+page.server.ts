@@ -7,6 +7,7 @@ import {
   setReviewStatus,
   type ReviewStatus,
 } from "#lib/server/library/index.ts";
+import { getQuotaStatus } from "#lib/server/ai/index.ts";
 import { fail, redirect } from "@sveltejs/kit";
 import type { Actions, PageServerLoad } from "./$types";
 
@@ -17,8 +18,9 @@ const isTab = (value: string | null): value is Tab =>
 
 export const load: PageServerLoad = async ({ locals, url }) => {
   const user = requireUser(locals);
-  const { db } = await getApp();
+  const { db, clock, limits } = await getApp();
   const counts = await countByReviewStatus({ db }, user.id);
+  const quota = await getQuotaStatus({ db, clock, limits }, user.id);
   const requested = url.searchParams.get("status");
   // UX spec §3.5: Unreviewed is the default tab when it has Discoveries in it.
   const tab: Tab = isTab(requested) ? requested : counts.unreviewed > 0 ? "unreviewed" : "all";
@@ -34,6 +36,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
     isFirstPage: !cursor,
     total: counts.unreviewed + counts.kept + counts.archived,
     justDeleted: url.searchParams.has("deleted"),
+    // UX spec §3.11: a notice on the Library from 80% of the monthly AI budget.
+    quotaNotice: quota.share >= 0.8 ? quota : null,
   };
 };
 

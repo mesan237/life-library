@@ -352,7 +352,11 @@ export const aiUsage = pgTable(
     outcome: text().notNull(),
     createdAt: timestamp({ withTimezone: true }).notNull(),
   },
-  (table) => [index().on(table.userId, table.createdAt)]
+  (table) => [
+    index().on(table.userId, table.createdAt),
+    // The global monthly cap sums every user's spending this month.
+    index().on(table.createdAt),
+  ]
 );
 
 // Processing module ------------------------------------------------------------

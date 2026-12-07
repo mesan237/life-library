@@ -8,6 +8,7 @@ import { getSettings } from "../account";
 import {
   categorize,
   extractClaims,
+  nextMonthStart,
   runTask,
   summarize,
   type GatewayDependencies,
@@ -55,7 +56,7 @@ const EARLY_TOLERANCE_MS = 5_000;
 /** Reasons that are retried automatically; anything else fails or skips at once. */
 const TRANSIENT: ReadonlySet<StepReason> = new Set<StepReason>(["provider_error"]);
 /** Reasons that skip a step rather than fail it. */
-const SKIPPING: ReadonlySet<StepReason> = new Set<StepReason>(["ai_off"]);
+const SKIPPING: ReadonlySet<StepReason> = new Set<StepReason>(["ai_off", "quota_reached"]);
 
 /** What a step produced: a result to save with the step's completion, or a reason it did not. */
 type StepOutcome =
@@ -216,6 +217,18 @@ export async function runStep(
   }
 
   const reason = result.reason;
+
+  // The operator's cap is reached: the step waits, and the sweep runs it once
+  // the month resets (M1 spec, "Quota and spending"). Nothing is lost.
+  if (reason === "global_cap_reached") {
+    const later = clock.now();
+    await db
+      .update(processingSteps)
+      .set({ status: "pending", reason, nextAttemptAt: nextMonthStart(later), updatedAt: later })
+      .where(eq(processingSteps.id, stepId));
+    return null;
+  }
+
   const delay = RETRY_DELAYS_SECONDS[step.retries];
   if (TRANSIENT.has(reason) && delay !== undefined) {
     const later = clock.now();
@@ -322,9 +335,11 @@ export async function getProcessing(
     id: row.id,
     kind: row.kind,
     status: row.status,
-    // A reason is shown only for a step that ended without a result.
+    // A reason is shown for a step that ended without a result, and for one paused by the global cap.
     reason:
-      row.status === "failed" || row.status === "skipped"
+      row.status === "failed" ||
+      row.status === "skipped" ||
+      (row.status === "pending" && row.reason === "global_cap_reached")
         ? (row.reason as StepReason | null)
         : null,
   }));

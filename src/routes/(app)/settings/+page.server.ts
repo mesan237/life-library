@@ -1,4 +1,5 @@
 import { getSettings, signOut, updateSettings } from "#lib/server/account/index.ts";
+import { getQuotaStatus } from "#lib/server/ai/index.ts";
 import { formText } from "#lib/server/forms.ts";
 import { getApp, requireUser } from "#lib/server/app.ts";
 import { error, fail, redirect } from "@sveltejs/kit";
@@ -6,10 +7,11 @@ import type { Actions, PageServerLoad } from "./$types";
 
 export const load: PageServerLoad = async ({ locals, url }) => {
   const user = requireUser(locals);
-  const { db } = await getApp();
+  const { db, clock, limits } = await getApp();
   const settings = await getSettings(db, user.id);
   if (!settings) error(404, "Account not found");
-  return { settings, saved: url.searchParams.has("saved") };
+  const quota = await getQuotaStatus({ db, clock, limits }, user.id);
+  return { settings, quota, saved: url.searchParams.has("saved") };
 };
 
 export const actions: Actions = {
