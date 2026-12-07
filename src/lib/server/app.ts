@@ -2,7 +2,9 @@
 // queue, built from the environment.
 import { getRequestEvent } from "$app/server";
 import {
+  AI_GLOBAL_MONTHLY_CAP_USD,
   AI_MODEL,
+  AI_USER_MONTHLY_BUDGET_USD,
   ANTHROPIC_API_KEY,
   BETTER_AUTH_SECRET,
   BETTER_AUTH_URL,
@@ -13,7 +15,7 @@ import { redirect } from "@sveltejs/kit";
 import { sveltekitCookies } from "better-auth/svelte-kit";
 import { fromPglite, PgBoss } from "pg-boss";
 import { createAuth, type Auth, type CurrentUser } from "./account";
-import { createModelProvider, parseModelConfig } from "./ai";
+import { createModelProvider, parseAiLimits, parseModelConfig, type AiLimits } from "./ai";
 import { systemClock, type Clock } from "./clock";
 import { connectDatabase, type Database } from "./db";
 import type { LibraryDependencies } from "./library";
@@ -26,6 +28,7 @@ type App = {
   auth: Auth;
   clock: Clock;
   queue: ProcessingQueue;
+  limits: AiLimits;
   /** Library dependencies wired so each new Discovery gets its processing steps. */
   library: LibraryDependencies;
 };
@@ -40,6 +43,7 @@ let app: Promise<App> | undefined;
 async function startQueue(
   db: Database,
   clock: Clock,
+  limits: AiLimits,
   pglite: Parameters<typeof fromPglite>[0] | undefined
 ) {
   const boss = pglite
@@ -57,7 +61,7 @@ async function startQueue(
       { googleApiKey: GOOGLE_GENERATIVE_AI_API_KEY, anthropicApiKey: ANTHROPIC_API_KEY },
       { allowFake: true }
     );
-    await registerProcessingWorker(boss, { db, clock, queue, provider, models });
+    await registerProcessingWorker(boss, { db, clock, queue, provider, models, limits });
   } else {
     await createProcessingQueues(boss);
   }
@@ -74,13 +78,17 @@ export function getApp(): Promise<App> {
       baseURL: BETTER_AUTH_URL,
       plugins: [sveltekitCookies(getRequestEvent)],
     });
-    const queue = await startQueue(db, clock, pglite);
+    const limits = parseAiLimits({
+      userMonthlyBudgetUsd: AI_USER_MONTHLY_BUDGET_USD,
+      globalMonthlyCapUsd: AI_GLOBAL_MONTHLY_CAP_USD,
+    });
+    const queue = await startQueue(db, clock, limits, pglite);
     const library: LibraryDependencies = {
       db,
       clock,
       onDiscoveryCreated: (tx, created) => createSteps(tx, created, clock.now()),
     };
-    return { db, auth, clock, queue, library };
+    return { db, auth, clock, queue, limits, library };
   })();
   return app;
 }

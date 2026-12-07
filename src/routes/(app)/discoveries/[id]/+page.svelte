@@ -17,7 +17,14 @@
   );
   let summaryStep = $derived(stepsByKind["summary"]);
   let claimsStep = $derived(stepsByKind["claims"]);
-  let active = $derived(processing?.status === "pending" || processing?.status === "running");
+  // Something will change soon: a step is running, or waiting for a job (not paused by the global cap).
+  let active = $derived(
+    processing?.steps.some(
+      (step) =>
+        step.status === "running" ||
+        (step.status === "pending" && step.reason !== "global_cap_reached")
+    ) ?? false
+  );
 
   // While something is waiting or running, refresh the status every 5 s without a full reload.
   $effect(() => {
@@ -114,8 +121,20 @@
       <StatusIcon status={step.status} />
       <span>{STATUS_LABELS[step.status]}</span>
     </p>
-    {#if step.status === "failed" || step.status === "skipped"}
+    {#if step.status === "pending" && step.reason}
       <p class="hint">{reasonMessage(step.reason)}</p>
+    {/if}
+    {#if step.status === "failed" || step.status === "skipped"}
+      <p class="hint">
+        {reasonMessage(step.reason)}
+        {#if step.reason === "quota_reached"}
+          It resets on <LocalDate
+            date={data.quotaResetsOn}
+            utc
+            options={{ day: "numeric", month: "long" }}
+          />.
+        {/if}
+      </p>
       <form method="POST" action="?/retry" class="step-actions">
         <input type="hidden" name="step" value={step.kind} />
         {#if step.reason === "ai_off"}

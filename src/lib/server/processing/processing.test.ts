@@ -57,6 +57,7 @@ describe("processing", () => {
       clock,
       provider: model,
       models: { model: "anthropic:claude-haiku-5-5" },
+      limits: { userMonthlyBudgetUsd: 1, globalMonthlyCapUsd: 8 },
       queue,
     };
     library = {

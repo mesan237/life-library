@@ -1,5 +1,6 @@
 <script lang="ts">
   import LocalDate from "#lib/components/LocalDate.svelte";
+  import QuotaNotice from "#lib/components/QuotaNotice.svelte";
   import RiskBadge from "#lib/components/RiskBadge.svelte";
   import { resolve } from "$app/paths";
   import type { PageProps } from "./$types";
@@ -27,6 +28,13 @@
     <a href={resolve("/(app)/categories")}>Categories</a>
   </nav>
 </div>
+
+{#if data.quotaNotice}
+  <p class="panel quota" role="status">
+    <QuotaNotice {...data.quotaNotice} />
+    <a href={resolve("/(app)/settings")}>Settings</a>
+  </p>
+{/if}
 
 {#if data.justDeleted}
   <p class="toast" role="status">Discovery deleted.</p>
