@@ -6,7 +6,15 @@ import { and, asc, count, desc, eq, lt, or, sql } from "drizzle-orm";
 import * as z from "zod";
 import type { Clock } from "../clock";
 import type { Database } from "../db";
-import { captures, categories, discoveries, notes, sources } from "../db/schema";
+import {
+  captures,
+  categories,
+  claims,
+  discoveries,
+  notes,
+  type RISK_LEVELS,
+  sources,
+} from "../db/schema";
 import { tagsOf, type Category } from "./categories-and-tags";
 import {
   checkSourceDetails,
@@ -181,6 +189,9 @@ export type DiscoveryText = {
 export const REVIEW_STATUSES = ["unreviewed", "kept", "archived"] as const;
 export type ReviewStatus = (typeof REVIEW_STATUSES)[number];
 
+export type RiskLevel = (typeof RISK_LEVELS)[number];
+export type Language = "en" | "fr" | "other";
+
 export type DiscoverySummary = DiscoveryText & {
   id: string;
   createdAt: Date;
@@ -188,6 +199,8 @@ export type DiscoverySummary = DiscoveryText & {
   category: Category;
   /** The Source name, for list rows; null when the Discovery has no Source. */
   sourceName: string | null;
+  /** The strongest Risk level among its Claims when above Low, for list rows (UX spec §3.5). */
+  highestRisk: "elevated" | "high" | null;
 };
 
 export type LibraryPage = {
@@ -218,6 +231,12 @@ const summaryColumns = {
   sourceId: discoveries.sourceId,
   sourceName: sources.name,
   summary: discoveries.summary,
+  language: discoveries.language,
+  // 2 = high, 1 = elevated, 0 = low or no Claims.
+  riskRank:
+    sql<number>`coalesce((select max(case ${claims.riskLevel} when 'high' then 2 when 'elevated' then 1 else 0 end) from ${claims} where ${claims.discoveryId} = ${discoveries.id}), 0)`.mapWith(
+      Number
+    ),
 };
 
 type SummaryRow = {
@@ -232,6 +251,8 @@ type SummaryRow = {
   sourceId: string | null;
   sourceName: string | null;
   summary: string | null;
+  language: Language | null;
+  riskRank: number;
 };
 
 function toSummary(row: SummaryRow): DiscoverySummary {
@@ -246,6 +267,7 @@ function toSummary(row: SummaryRow): DiscoverySummary {
       isUncategorized: row.categoryIsUncategorized,
     },
     sourceName: row.sourceName,
+    highestRisk: row.riskRank === 2 ? "high" : row.riskRank === 1 ? "elevated" : null,
   };
 }
 
@@ -298,9 +320,15 @@ export async function listDiscoveries(
 
 export type Note = { id: string; text: string; createdAt: Date; updatedAt: Date };
 
+export type Claim = { id: string; text: string; riskLevel: RiskLevel };
+
 export type Discovery = DiscoverySummary & {
   /** AI-written; null until the Summary step completes. */
   summary: string | null;
+  /** Detected with its Claims; null until then. */
+  language: Language | null;
+  /** In the order the AI gave them, most important first. */
+  claims: Claim[];
   source: Source | null;
   notes: Note[];
   /** Trimmed and lower-cased, alphabetical. */
@@ -343,6 +371,12 @@ export async function getDiscovery(
   return {
     ...toSummary(row),
     summary: row.summary,
+    language: row.language,
+    claims: await db
+      .select({ id: claims.id, text: claims.text, riskLevel: claims.riskLevel })
+      .from(claims)
+      .where(and(eq(claims.userId, userId), eq(claims.discoveryId, discoveryId)))
+      .orderBy(asc(claims.position)),
     source: source ?? null,
     notes: noteRows,
     tags: await tagsOf({ db }, userId, discoveryId),
@@ -380,8 +414,8 @@ export async function setReviewStatus(
 }
 
 /**
- * Deletes a Discovery with everything that belongs to it (Notes and Tag links
- * now; Claims, Evaluations and Evidence later). The Capture and any Source stay.
+ * Deletes a Discovery with everything that belongs to it (Claims, Notes,
+ * Tag links and processing steps now; Evaluations and Evidence later). The Capture and any Source stay.
  * Returns false if the Discovery is not theirs.
  */
 export async function deleteDiscovery(
@@ -479,4 +513,72 @@ export async function saveSummary(
     .where(and(eq(discoveries.userId, userId), eq(discoveries.id, discoveryId)))
     .returning({ id: discoveries.id });
   return updated.length > 0;
+}
+
+/**
+ * Stores the Claims extracted from one of the user's Discoveries and its
+ * language, replacing any it had. Pass a transaction as `db` to save them with
+ * the step that produced them. Returns false if the Discovery no longer exists.
+ */
+export async function saveClaims(
+  { db, clock }: Pick<LibraryDependencies, "db" | "clock">,
+  userId: string,
+  discoveryId: string,
+  extracted: { language: Language; claims: Array<{ text: string; riskLevel: RiskLevel }> }
+): Promise<boolean> {
+  const updated = await db
+    .update(discoveries)
+    .set({ language: extracted.language })
+    .where(and(eq(discoveries.userId, userId), eq(discoveries.id, discoveryId)))
+    .returning({ id: discoveries.id });
+  if (updated.length === 0) return false;
+  await db
+    .delete(claims)
+    .where(and(eq(claims.userId, userId), eq(claims.discoveryId, discoveryId)));
+  if (extracted.claims.length > 0) {
+    const now = clock.now();
+    await db.insert(claims).values(
+      extracted.claims.map((claim, position) => ({
+        id: randomUUID(),
+        userId,
+        discoveryId,
+        position,
+        text: claim.text,
+        riskLevel: claim.riskLevel,
+        createdAt: now,
+      }))
+    );
+  }
+  return true;
+}
+
+export type ClaimWithDiscovery = Claim & { discoveryId: string; discoveryText: DiscoveryText };
+
+/** One of the user's Claims with the Discovery it belongs to, or null. */
+export async function getClaim(
+  { db }: Pick<LibraryDependencies, "db">,
+  userId: string,
+  claimId: string
+): Promise<ClaimWithDiscovery | null> {
+  const [row] = await db
+    .select({
+      id: claims.id,
+      text: claims.text,
+      riskLevel: claims.riskLevel,
+      discoveryId: claims.discoveryId,
+      aiText: discoveries.aiText,
+      captureText: captures.text,
+    })
+    .from(claims)
+    .innerJoin(discoveries, eq(claims.discoveryId, discoveries.id))
+    .innerJoin(captures, eq(discoveries.captureId, captures.id))
+    .where(and(eq(claims.userId, userId), eq(claims.id, claimId)));
+  if (!row) return null;
+  return {
+    id: row.id,
+    text: row.text,
+    riskLevel: row.riskLevel,
+    discoveryId: row.discoveryId,
+    discoveryText: displayText(row),
+  };
 }

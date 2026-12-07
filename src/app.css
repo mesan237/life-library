@@ -7,6 +7,7 @@
   --border: light-dark(#d6d6de, #3a3a44);
   --accent: light-dark(#1f5fbf, #7fb0ff);
   --danger: light-dark(#a11d2b, #ff8a95);
+  --warning: light-dark(#7a4f00, #ffc266);
   font-family:
     system-ui,
     -apple-system,

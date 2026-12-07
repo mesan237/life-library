@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { NOT_MEDICAL_ADVICE } from "#lib/risk-wording.ts";
   import { resolve } from "$app/paths";
 </script>
 
@@ -36,10 +37,7 @@
     <dd>Only if you choose to sign in with Google. Confirms your identity and email address.</dd>
   </dl>
 
-  <p>
-    Life Library is not medical advice. Verdicts summarise research found automatically and can be
-    wrong or out of date.
-  </p>
+  <p>{NOT_MEDICAL_ADVICE}</p>
   <p><a href={resolve("/")}>Back to Life Library</a></p>
 </main>
 

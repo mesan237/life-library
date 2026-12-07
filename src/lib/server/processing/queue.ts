@@ -31,11 +31,16 @@ export async function registerProcessingWorker(
   deps: ProcessingDependencies
 ): Promise<void> {
   await createProcessingQueues(boss);
-  await boss.work<{ stepId: string }>(STEP_QUEUE, { batchSize: 1 }, async ([job]) => {
-    if (!job) return;
-    const retry = await runStep(deps, job.data.stepId);
-    if (retry) await deps.queue.send(job.data.stepId, { delaySeconds: retry.retryInSeconds });
-  });
+  // Up to 4 steps at once: each mostly waits on the model provider.
+  await boss.work<{ stepId: string }>(
+    STEP_QUEUE,
+    { batchSize: 1, localConcurrency: 4 },
+    async ([job]) => {
+      if (!job) return;
+      const retry = await runStep(deps, job.data.stepId);
+      if (retry) await deps.queue.send(job.data.stepId, { delaySeconds: retry.retryInSeconds });
+    }
+  );
   await boss.schedule(SWEEP_QUEUE, "*/2 * * * *");
   await boss.work(SWEEP_QUEUE, async () => {
     await sweep(deps);

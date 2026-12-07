@@ -22,6 +22,12 @@ export {
 export { parseModelConfig, type ModelConfig } from "./models";
 export { echoProvider } from "./dev-provider";
 export { summarize, type SummarizeInput } from "./tasks/summarize";
+export {
+  extractClaims,
+  storedRiskLevel,
+  type ExtractedClaims,
+  type RiskLevel,
+} from "./tasks/extract-claims";
 export { contentBlock, type Language, type TaskDefinition, type UserContext } from "./task";
 
 /** Reason codes the gateway returns (AI spec §4). */
