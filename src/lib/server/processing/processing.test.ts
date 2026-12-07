@@ -4,8 +4,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { updateSettings } from "../account";
 import { aiUsage } from "../db/schema";
 import {
+  addTags,
   captureText,
   deleteDiscovery,
+  listCategories,
+  setDiscoveryCategory,
   getClaim,
   getDiscovery,
   listDiscoveries,
@@ -103,25 +106,28 @@ describe("processing", () => {
     return database.db.select().from(aiUsage).where(eq(aiUsage.userId, userId));
   }
 
-  it("creates and queues a pending Claims step and Summary step with each Discovery", async () => {
+  it("creates and queues pending Claims, categorization and Summary steps with each Discovery", async () => {
     const userId = await createTestUser(database.db);
     const { discoveryId } = await capture(userId);
     const processing = await getProcessing(deps, userId, discoveryId);
     expect(processing?.status).toBe("pending");
     expect(processing?.steps.map((s) => [s.kind, s.status, s.reason])).toEqual([
       ["claims", "pending", null],
+      ["categorization", "pending", null],
       ["summary", "pending", null],
     ]);
   });
 
-  it("is completed when both steps complete", async () => {
+  it("is completed when every step completes", async () => {
     const userId = await createTestUser(database.db);
     const { discoveryId, steps } = await capture(userId);
     model.script("summarize", { output: { summary: SUMMARY } });
     model.script("extract_claims", { output: NO_CLAIMS });
+    model.script("categorize", { output: { category_id: "c1", tags: [] } });
     await runStep(deps, steps.summary);
-    expect((await getProcessing(deps, userId, discoveryId))?.status).toBe("pending");
     await runStep(deps, steps.claims);
+    expect((await getProcessing(deps, userId, discoveryId))?.status).toBe("pending");
+    await runStep(deps, steps.categorization);
     expect((await getProcessing(deps, userId, discoveryId))?.status).toBe("completed");
   });
 
@@ -240,6 +246,7 @@ describe("processing", () => {
     const { discoveryId, steps } = await capture(userId);
 
     await runStep(deps, steps.claims);
+    await runStep(deps, steps.categorization);
     await runStep(deps, steps.summary);
 
     expect(model.requests).toEqual([]);
@@ -247,6 +254,7 @@ describe("processing", () => {
     const processing = await getProcessing(deps, userId, discoveryId);
     expect(processing?.status).toBe("skipped");
     expect(processing?.steps.map((s) => [s.status, s.reason])).toEqual([
+      ["skipped", "ai_off"],
       ["skipped", "ai_off"],
       ["skipped", "ai_off"],
     ]);
@@ -472,6 +480,105 @@ describe("processing", () => {
 
       await deleteDiscovery(deps, alice, discoveryId);
       expect(await getClaim(deps, alice, claimId)).toBeNull();
+    });
+  });
+
+  describe("the categorization step", () => {
+    // Default Categories are listed alphabetically with Uncategorized last, so the
+    // model sees c1 Exercise … c8 Sleep, c9 Uncategorized.
+    it("sends the text, the user's Categories under local ids and their most used Tags", async () => {
+      const userId = await createTestUser(database.db);
+      const earlier = await capture(userId, "Earlier idea");
+      await addTags(deps, userId, earlier.discoveryId, "sleep, focus");
+      await addTags(deps, userId, (await capture(userId, "Another")).discoveryId, "sleep");
+      const { discoveryId, steps } = await capture(userId, "Dark rooms help sleep.", "A note");
+      model.script("categorize", {
+        output: {
+          category_id: "c8",
+          tags: [" Sleep  Hygiene ", "SLEEP", "sleep hygiene", "Darkness"],
+        },
+      });
+
+      await runStep(deps, steps.categorization);
+
+      const request = model.requests[0];
+      expect(request?.task).toBe("categorize");
+      expect(request?.prompt).toContain("<discovery>\nDark rooms help sleep.\n</discovery>");
+      expect(request?.prompt).not.toContain("A note");
+      expect(request?.prompt).toContain("c8: Sleep\nc9: Uncategorized");
+      expect(request?.prompt).toContain("<tags>\nsleep\nfocus\n</tags>");
+      expect(request?.prompt).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
+
+      const discovery = await getDiscovery(deps, userId, discoveryId);
+      expect(discovery?.category.name).toBe("Sleep");
+      // Trimmed, lower-cased and de-duplicated, as when the user adds Tags.
+      expect(discovery?.tags).toEqual(["darkness", "sleep", "sleep hygiene"]);
+      expect(await stepOf(userId, discoveryId, "categorization")).toEqual({
+        status: "completed",
+        reason: null,
+      });
+    });
+
+    it("fails with invalid_output for a Category id that was not sent, changing nothing", async () => {
+      const userId = await createTestUser(database.db);
+      const { discoveryId, steps } = await capture(userId);
+      const realId = (await listCategories(deps, userId))[0]?.id ?? "";
+      model.script(
+        "categorize",
+        { output: { category_id: "c42", tags: ["sleep"] } },
+        { output: { category_id: realId, tags: [] } }
+      );
+
+      await runStep(deps, steps.categorization);
+      expect(await stepOf(userId, discoveryId, "categorization")).toEqual({
+        status: "failed",
+        reason: "invalid_output",
+      });
+      const discovery = await getDiscovery(deps, userId, discoveryId);
+      expect(discovery?.category.name).toBe("Uncategorized");
+      expect(discovery?.tags).toEqual([]);
+      expect((await usageRows(userId)).map((row) => row.outcome)).toEqual(["invalid_output"]);
+
+      // A database id is not a local id either.
+      await retryStep(deps, userId, discoveryId, "categorization");
+      await runStep(deps, steps.categorization);
+      expect((await stepOf(userId, discoveryId, "categorization"))?.reason).toBe("invalid_output");
+    });
+
+    it("fails with invalid_output for more than 5 Tags or an over-long Tag", async () => {
+      const userId = await createTestUser(database.db);
+      const { discoveryId, steps } = await capture(userId);
+      model.script("categorize", {
+        output: { category_id: "c9", tags: ["a", "b", "c", "d", "e", "f"] },
+      });
+      await runStep(deps, steps.categorization);
+      expect((await stepOf(userId, discoveryId, "categorization"))?.reason).toBe("invalid_output");
+
+      await retryStep(deps, userId, discoveryId, "categorization");
+      model.script("categorize", { output: { category_id: "c9", tags: ["x".repeat(31)] } });
+      await runStep(deps, steps.categorization);
+      expect((await stepOf(userId, discoveryId, "categorization"))?.reason).toBe("invalid_output");
+    });
+
+    it("never overwrites a Category the user picked by hand, but still adds Tags", async () => {
+      const userId = await createTestUser(database.db);
+      const { discoveryId, steps } = await capture(userId);
+      model.script(
+        "categorize",
+        { failure: "refused" },
+        { output: { category_id: "c8", tags: ["rest"] } }
+      );
+      await runStep(deps, steps.categorization);
+
+      const money = (await listCategories(deps, userId)).find((c) => c.name === "Money")?.id ?? "";
+      await setDiscoveryCategory(deps, userId, discoveryId, money);
+      await retryStep(deps, userId, discoveryId, "categorization");
+      await runStep(deps, steps.categorization);
+
+      const discovery = await getDiscovery(deps, userId, discoveryId);
+      expect(discovery?.category.name).toBe("Money");
+      expect(discovery?.tags).toEqual(["rest"]);
+      expect((await stepOf(userId, discoveryId, "categorization"))?.status).toBe("completed");
     });
   });
 

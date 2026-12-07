@@ -200,6 +200,8 @@ export const discoveries = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     captureId: text().notNull(),
     categoryId: text().notNull(),
+    /** Set once the user picks the Category by hand; AI categorization never changes it after that. */
+    categoryChosenByUser: boolean().notNull().default(false),
     sourceId: text(),
     /** AI-written text, for Discoveries extracted from a Source. Manual Discoveries show their Capture's text. */
     aiText: text(),
@@ -355,7 +357,8 @@ export const aiUsage = pgTable(
 
 // Processing module ------------------------------------------------------------
 
-export const STEP_KINDS = ["claims", "summary"] as const;
+/** In the order they are shown (M1 spec, "Processing steps and statuses"). */
+export const STEP_KINDS = ["claims", "categorization", "summary"] as const;
 export const STEP_STATUSES = ["pending", "running", "completed", "failed", "skipped"] as const;
 
 /** One row per processing step of a Discovery (M1 spec, "Processing steps and statuses"). */
@@ -386,7 +389,10 @@ export const processingSteps = pgTable(
       foreignColumns: [discoveries.id, discoveries.userId],
     }).onDelete("cascade"),
     index().on(table.status, table.nextAttemptAt),
-    check("processing_steps_kind_check", sql`${table.kind} in ('claims', 'summary')`),
+    check(
+      "processing_steps_kind_check",
+      sql`${table.kind} in ('claims', 'categorization', 'summary')`
+    ),
     check(
       "processing_steps_status_check",
       sql`${table.status} in ('pending', 'running', 'completed', 'failed', 'skipped')`

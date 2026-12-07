@@ -35,6 +35,24 @@ export const echoProvider: ModelProvider = {
           : [];
       return Promise.resolve({ ok: true, output: { language: "other", claims }, usage });
     }
+    if (request.task === "categorize") {
+      // A Category whose name appears in the idea, otherwise Uncategorized.
+      const idea = between(request.prompt, "discovery").toLowerCase();
+      const options = between(request.prompt, "categories")
+        .split("\n")
+        .map((line) => {
+          const [id = "", ...name] = line.split(": ");
+          return { id, name: name.join(": ") };
+        });
+      const chosen =
+        options.find((o) => o.name !== "Uncategorized" && idea.includes(o.name.toLowerCase())) ??
+        options.find((o) => o.name === "Uncategorized");
+      return Promise.resolve({
+        ok: true,
+        output: { category_id: chosen?.id ?? "", tags: [] },
+        usage,
+      });
+    }
     return Promise.resolve({ ok: false, failure: "invalid_output", usage });
   },
 };

@@ -18,6 +18,8 @@ export type TaskDefinition<Input, Output> = {
   maxOutputTokens: number;
   reasoning: "low" | "medium";
   prompt(input: Input, user: UserContext): { system: string; prompt: string };
+  /** The task's own checks (AI spec §3), run after the schema; false means invalid output. */
+  check?: (output: Output, input: Input) => boolean;
 };
 
 /**
