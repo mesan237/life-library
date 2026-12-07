@@ -17,6 +17,7 @@ import {
 import { createFakeClock, type FakeClock } from "../testing/fake-clock";
 import { createFakeModel, type FakeModel } from "../testing/fake-model";
 import { createFakeQueue, type FakeQueue } from "../testing/fake-queue";
+import { createFakeSearch } from "../testing/fake-search";
 import { createTestDatabase, type TestDatabase } from "../testing/test-db";
 import { createTestUser } from "../testing/users";
 import {
@@ -59,6 +60,7 @@ describe("processing", () => {
       models: { model: "anthropic:claude-haiku-5-5" },
       limits: { userMonthlyBudgetUsd: 1, globalMonthlyCapUsd: 8 },
       queue,
+      search: createFakeSearch(),
     };
     library = {
       db: database.db,

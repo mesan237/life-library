@@ -35,6 +35,31 @@ export const echoProvider: ModelProvider = {
           : [];
       return Promise.resolve({ ok: true, output: { language: "other", claims }, usage });
     }
+    if (request.task === "write_queries") {
+      // The Claim's words as one query: real OpenAlex results, no AI.
+      const query = between(request.prompt, "claim")
+        .replace(/[^\p{L}\p{N} ]/gu, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 120);
+      return Promise.resolve({ ok: true, output: { queries: [query] }, usage });
+    }
+    if (request.task === "assess_claim") {
+      // Relies on the first candidate, if any, without judging it.
+      const found = request.prompt.includes("[c1]");
+      return Promise.resolve({
+        ok: true,
+        output: {
+          verdict: found ? "some_support" : "insufficient_evidence",
+          explanation:
+            "Development stand-in, not written by AI. It did not read the studies below and its Verdict means nothing: open them to judge for yourself.",
+          relied_on: found ? ["c1"] : [],
+          supporting: [],
+          contradicting: [],
+        },
+        usage,
+      });
+    }
     if (request.task === "categorize") {
       // A Category whose name appears in the idea, otherwise Uncategorized.
       const idea = between(request.prompt, "discovery").toLowerCase();

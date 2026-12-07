@@ -2,6 +2,8 @@
   import LocalDate from "#lib/components/LocalDate.svelte";
   import RiskBadge from "#lib/components/RiskBadge.svelte";
   import StatusIcon from "#lib/components/StatusIcon.svelte";
+  import VerdictBadge from "#lib/components/VerdictBadge.svelte";
+  import { VERDICT_MEANINGS } from "#lib/verdict-wording.ts";
   import { NO_CLAIMS_MESSAGE } from "#lib/risk-wording.ts";
   import { reasonMessage, STATUS_LABELS, STEP_LABELS } from "#lib/processing-wording.ts";
   import { invalidate } from "$app/navigation";
@@ -102,9 +104,21 @@
   {#if discovery.claims.length > 0}
     <ul class="claims">
       {#each discovery.claims as claim (claim.id)}
+        {@const evaluation = data.evaluations[claim.id]}
         <li>
           <a href={resolve("/(app)/claims/[id]", { id: claim.id })}>{claim.text}</a>
           {#if claim.riskLevel !== "low"}<RiskBadge level={claim.riskLevel} />{/if}
+          {#if evaluation?.verdict}
+            <span class="claim-verdict">
+              <VerdictBadge verdict={evaluation.verdict} />
+              <span class="hint">{VERDICT_MEANINGS[evaluation.verdict]}</span>
+            </span>
+          {:else if evaluation}
+            <span class="status-line hint">
+              <StatusIcon status={evaluation.status} />
+              Evaluation: {STATUS_LABELS[evaluation.status]}
+            </span>
+          {/if}
         </li>
       {/each}
     </ul>
@@ -306,6 +320,13 @@
     gap: 0.25rem 0.75rem;
     padding: 0.5rem 0;
     border-bottom: 1px solid var(--border);
+  }
+  .claim-verdict {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.5rem;
+    flex-basis: 100%;
   }
   .claims a {
     display: inline-flex;

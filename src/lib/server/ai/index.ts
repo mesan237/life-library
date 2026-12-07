@@ -33,6 +33,16 @@ export {
 export { echoProvider } from "./dev-provider";
 export { summarize, type SummarizeInput } from "./tasks/summarize";
 export { categorize, type CategorizeInput } from "./tasks/categorize";
+export { looksEnglish, writeQueries, type WriteQueriesInput } from "./tasks/write-queries";
+export {
+  assessClaim,
+  assessmentIsValid,
+  doses,
+  type AssessCandidate,
+  type AssessClaimInput,
+  type Assessment,
+  type Verdict,
+} from "./tasks/assess-claim";
 export {
   extractClaims,
   storedRiskLevel,
