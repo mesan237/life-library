@@ -518,28 +518,30 @@ export async function saveSummary(
 /**
  * Stores the Claims extracted from one of the user's Discoveries and its
  * language, replacing any it had. Pass a transaction as `db` to save them with
- * the step that produced them. Returns false if the Discovery no longer exists.
+ * the step that produced them. Returns the new Claims' ids, or null if the
+ * Discovery no longer exists.
  */
 export async function saveClaims(
   { db, clock }: Pick<LibraryDependencies, "db" | "clock">,
   userId: string,
   discoveryId: string,
   extracted: { language: Language; claims: Array<{ text: string; riskLevel: RiskLevel }> }
-): Promise<boolean> {
+): Promise<string[] | null> {
   const updated = await db
     .update(discoveries)
     .set({ language: extracted.language })
     .where(and(eq(discoveries.userId, userId), eq(discoveries.id, discoveryId)))
     .returning({ id: discoveries.id });
-  if (updated.length === 0) return false;
+  if (updated.length === 0) return null;
   await db
     .delete(claims)
     .where(and(eq(claims.userId, userId), eq(claims.discoveryId, discoveryId)));
-  if (extracted.claims.length > 0) {
+  const rows = extracted.claims.map((claim, position) => ({ id: randomUUID(), claim, position }));
+  if (rows.length > 0) {
     const now = clock.now();
     await db.insert(claims).values(
-      extracted.claims.map((claim, position) => ({
-        id: randomUUID(),
+      rows.map(({ id, claim, position }) => ({
+        id,
         userId,
         discoveryId,
         position,
@@ -549,10 +551,15 @@ export async function saveClaims(
       }))
     );
   }
-  return true;
+  return rows.map((row) => row.id);
 }
 
-export type ClaimWithDiscovery = Claim & { discoveryId: string; discoveryText: DiscoveryText };
+export type ClaimWithDiscovery = Claim & {
+  discoveryId: string;
+  discoveryText: DiscoveryText;
+  /** The language detected for the Discovery's content; null if not detected. */
+  language: Language | null;
+};
 
 /** One of the user's Claims with the Discovery it belongs to, or null. */
 export async function getClaim(
@@ -568,6 +575,7 @@ export async function getClaim(
       discoveryId: claims.discoveryId,
       aiText: discoveries.aiText,
       captureText: captures.text,
+      language: discoveries.language,
     })
     .from(claims)
     .innerJoin(discoveries, eq(claims.discoveryId, discoveries.id))
@@ -580,5 +588,20 @@ export async function getClaim(
     riskLevel: row.riskLevel,
     discoveryId: row.discoveryId,
     discoveryText: displayText(row),
+    language: row.language,
   };
+}
+
+/** The ids of a Discovery's Claims, in order. Empty if it has none or is not the user's. */
+export async function claimIdsOf(
+  { db }: Pick<LibraryDependencies, "db">,
+  userId: string,
+  discoveryId: string
+): Promise<string[]> {
+  const rows = await db
+    .select({ id: claims.id })
+    .from(claims)
+    .where(and(eq(claims.userId, userId), eq(claims.discoveryId, discoveryId)))
+    .orderBy(asc(claims.position));
+  return rows.map((row) => row.id);
 }

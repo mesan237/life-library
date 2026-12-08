@@ -2,9 +2,10 @@ import type { ProcessingQueue } from "../processing";
 
 export type FakeQueue = ProcessingQueue & {
   /** Jobs sent so far, oldest first. */
-  sent: Array<{ stepId: string; delaySeconds: number }>;
+  /** `stepId` holds an Evaluation id when `kind` is "evaluation". */
+  sent: Array<{ stepId: string; delaySeconds: number; kind?: "evaluation" }>;
   /** Removes and returns the jobs sent so far. */
-  take(): Array<{ stepId: string; delaySeconds: number }>;
+  take(): FakeQueue["sent"];
 };
 
 /** Records "run step" jobs instead of queuing them; tests run the steps themselves. */
@@ -12,8 +13,12 @@ export function createFakeQueue(): FakeQueue {
   const sent: FakeQueue["sent"] = [];
   return {
     sent,
-    send(stepId, options) {
-      sent.push({ stepId, delaySeconds: options?.delaySeconds ?? 0 });
+    send(id, options) {
+      sent.push({
+        stepId: id,
+        delaySeconds: options?.delaySeconds ?? 0,
+        ...(options?.kind === "evaluation" ? { kind: "evaluation" as const } : {}),
+      });
       return Promise.resolve();
     },
     take() {

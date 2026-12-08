@@ -403,3 +403,102 @@ export const processingSteps = pgTable(
     ),
   ]
 );
+
+// Evaluation module -------------------------------------------------------------
+
+export const VERDICTS = [
+  "well_supported",
+  "some_support",
+  "mixed",
+  "not_supported",
+  "insufficient_evidence",
+] as const;
+
+/**
+ * One assessment of one Claim (AI spec §3.5, §3.6). Append-only: evaluating
+ * again adds a row, and the newest is shown. Each row carries its own run
+ * status, like a processing step.
+ */
+export const evaluations = pgTable(
+  "evaluations",
+  {
+    id: text().primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    claimId: text().notNull(),
+    status: text({ enum: STEP_STATUSES }).notNull().default("pending"),
+    reason: text(),
+    retries: integer().notNull().default(0),
+    nextAttemptAt: timestamp({ withTimezone: true }).notNull(),
+    verdict: text({ enum: VERDICTS }),
+    /** AI-written, in the user's preferred language. */
+    explanation: text(),
+    /** The search queries used, for tracing. */
+    queries: text().array(),
+    model: text(),
+    promptVersion: text(),
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+    updatedAt: timestamp({ withTimezone: true }).notNull(),
+    completedAt: timestamp({ withTimezone: true }),
+  },
+  (table) => [
+    unique().on(table.id, table.userId),
+    foreignKey({
+      columns: [table.claimId, table.userId],
+      foreignColumns: [claims.id, claims.userId],
+    }).onDelete("cascade"),
+    index().on(table.claimId, table.createdAt),
+    index().on(table.status, table.nextAttemptAt),
+    check(
+      "evaluations_status_check",
+      sql`${table.status} in ('pending', 'running', 'completed', 'failed', 'skipped')`
+    ),
+    check(
+      "evaluations_verdict_check",
+      sql`${table.verdict} is null or ${table.verdict} in ('well_supported', 'some_support', 'mixed', 'not_supported', 'insufficient_evidence')`
+    ),
+    // A completed Evaluation always has a Verdict and an explanation; any other has neither.
+    check(
+      "evaluations_result_check",
+      sql`(${table.status} = 'completed') = (${table.verdict} is not null and ${table.explanation} is not null)`
+    ),
+  ]
+);
+
+/** A retrieved document an Evaluation relied on (ADR 0001). Never produced by the AI. */
+export const evidence = pgTable(
+  "evidence",
+  {
+    id: text().primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    evaluationId: text().notNull(),
+    /** Order within the Evaluation, from 0. */
+    position: integer().notNull(),
+    provider: text().notNull(),
+    providerId: text().notNull(),
+    title: text().notNull(),
+    authors: text().array().notNull(),
+    year: integer(),
+    venue: text(),
+    url: text().notNull(),
+    /** A short excerpt of the abstract, for display. */
+    excerpt: text().notNull(),
+    /** For a Mixed Verdict: which side this document is on. */
+    stance: text({ enum: ["supports", "contradicts"] }),
+    retrievedAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (table) => [
+    unique().on(table.evaluationId, table.position),
+    foreignKey({
+      columns: [table.evaluationId, table.userId],
+      foreignColumns: [evaluations.id, evaluations.userId],
+    }).onDelete("cascade"),
+    check(
+      "evidence_stance_check",
+      sql`${table.stance} is null or ${table.stance} in ('supports', 'contradicts')`
+    ),
+  ]
+);

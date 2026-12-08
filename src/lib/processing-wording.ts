@@ -12,6 +12,7 @@ export const STEP_LABELS = {
   claims: "Claims",
   categorization: "Category and Tags",
   summary: "Summary",
+  evaluations: "Evaluations",
 } as const;
 
 /** User-facing message for each reason code (AI spec §4). */

@@ -2,6 +2,7 @@
 import { createModelProvider, parseAiLimits, parseModelConfig } from "../lib/server/ai";
 import { systemClock } from "../lib/server/clock";
 import { connectDatabase } from "../lib/server/db";
+import { createOpenAlexSearch } from "../lib/server/evaluation";
 import { log } from "../lib/server/log";
 import { bossQueue, registerProcessingWorker } from "../lib/server/processing/queue";
 import { startWorker } from "./start-worker";
@@ -37,6 +38,7 @@ await registerProcessingWorker(boss, {
   provider,
   models,
   limits,
+  search: createOpenAlexSearch({ apiKey: process.env["OPENALEX_API_KEY"] }),
   queue: bossQueue(boss),
 });
 

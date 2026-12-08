@@ -8,13 +8,19 @@ import { getSettings } from "../account";
 import {
   categorize,
   extractClaims,
-  nextMonthStart,
   runTask,
   summarize,
   type GatewayDependencies,
-  type GatewayFailure,
   type UserContext,
 } from "../ai";
+import {
+  afterFailure,
+  EARLY_TOLERANCE_MS,
+  LOST_JOB_AFTER_MS,
+  RETRY_DELAYS_SECONDS,
+  STUCK_AFTER_MS,
+  type WorkReason,
+} from "./lifecycle";
 import type { Database } from "../db";
 import { processingSteps, STEP_KINDS, type STEP_STATUSES } from "../db/schema";
 import {
@@ -27,40 +33,50 @@ import {
   type Discovery,
 } from "../library";
 import { log } from "../log";
+import {
+  createEvaluations,
+  latestEvaluations,
+  retryEvaluations,
+  runEvaluation,
+  sweepEvaluations,
+  type EvidenceSearch,
+} from "../evaluation";
+import { claimIdsOf } from "../library";
 
 export type StepKind = (typeof STEP_KINDS)[number];
 export type StepStatus = (typeof STEP_STATUSES)[number];
 export type ProcessingStatus = StepStatus;
 export { STEP_KINDS };
 
-/** Reason codes a step can store (AI spec §4); later tickets add content and evidence reasons. */
-export type StepReason = GatewayFailure;
+/** Reason codes a step can store (AI spec §4). */
+export type StepReason = WorkReason;
+export { RETRY_DELAYS_SECONDS };
+export { runEvaluation };
 
-/** Sends "run this step" jobs. Production: pg-boss (./queue.ts). Tests: a list. */
+/**
+ * Sends "run this step" or "run this Evaluation" jobs. Production: pg-boss
+ * (./queue.ts). Tests: a list.
+ */
 export type ProcessingQueue = {
-  send(stepId: string, options?: { delaySeconds?: number }): Promise<void>;
+  send(
+    id: string,
+    options?: { delaySeconds?: number; kind?: "step" | "evaluation" }
+  ): Promise<void>;
 };
 
-export type ProcessingDependencies = GatewayDependencies & { queue: ProcessingQueue };
-
-/** Waits before automatic retries 1, 2 and 3 of a transient error (AI spec §4). */
-export const RETRY_DELAYS_SECONDS = [30, 120, 600] as const;
-
-/** A running step not heard from for this long is assumed lost (worker crash) and run again. */
-const STUCK_AFTER_MS = 15 * 60_000;
-/** A pending step due this long ago without having run has probably lost its job. */
-const LOST_JOB_AFTER_MS = 60_000;
-/** How early a job may arrive, relative to the step's next attempt, and still run it. */
-const EARLY_TOLERANCE_MS = 5_000;
-
-/** Reasons that are retried automatically; anything else fails or skips at once. */
-const TRANSIENT: ReadonlySet<StepReason> = new Set<StepReason>(["provider_error"]);
-/** Reasons that skip a step rather than fail it. */
-const SKIPPING: ReadonlySet<StepReason> = new Set<StepReason>(["ai_off", "quota_reached"]);
+export type ProcessingDependencies = GatewayDependencies & {
+  queue: ProcessingQueue;
+  search: EvidenceSearch;
+};
 
 /** What a step produced: a result to save with the step's completion, or a reason it did not. */
 type StepOutcome =
-  | { ok: true; promptVersion: string | null; save: (tx: Database) => Promise<unknown> }
+  | {
+      ok: true;
+      promptVersion: string | null;
+      /** Saves the result; returns ids of Evaluations it created, to queue after the commit. */
+      save: (tx: Database) => Promise<string[] | undefined>;
+    }
   | { ok: false; reason: StepReason };
 
 type StepContext = { discovery: Discovery; user: UserContext };
@@ -73,14 +89,23 @@ const STEPS: Record<
   async claims(deps, { discovery, user }) {
     // Claims of AI-written Discoveries come from their extraction run (M1 spec, step 1).
     if (discovery.author === "ai")
-      return { ok: true, promptVersion: null, save: () => Promise.resolve() };
+      return { ok: true, promptVersion: null, save: () => Promise.resolve(undefined) };
     // The Capture text only: the Note is the user's commentary (AI spec §3.2).
     const result = await runTask(deps, extractClaims, { text: discovery.text }, user);
     if (!result.ok) return result;
     return {
       ok: true,
       promptVersion: result.promptVersion,
-      save: (tx) => saveClaims({ db: tx, clock: deps.clock }, user.id, discovery.id, result.value),
+      // Each Claim gets its Evaluation in the same transaction (M1 spec, step 4).
+      save: async (tx) => {
+        const claimIds = await saveClaims(
+          { db: tx, clock: deps.clock },
+          user.id,
+          discovery.id,
+          result.value
+        );
+        return createEvaluations(tx, user.id, claimIds ?? [], deps.clock.now());
+      },
     };
   },
   async categorization(deps, { discovery, user }) {
@@ -105,11 +130,13 @@ const STEPS: Record<
     return {
       ok: true,
       promptVersion: result.promptVersion,
-      save: (tx) =>
-        saveCategorization({ db: tx, clock: deps.clock }, user.id, discovery.id, {
+      save: async (tx) => {
+        await saveCategorization({ db: tx, clock: deps.clock }, user.id, discovery.id, {
           categoryId,
           tags: result.value.tags,
-        }),
+        });
+        return undefined;
+      },
     };
   },
   async summary(deps, { discovery, user }) {
@@ -119,7 +146,10 @@ const STEPS: Record<
     return {
       ok: true,
       promptVersion: result.promptVersion,
-      save: (tx) => saveSummary({ db: tx }, user.id, discovery.id, result.value.summary),
+      save: async (tx) => {
+        await saveSummary({ db: tx }, user.id, discovery.id, result.value.summary);
+        return undefined;
+      },
     };
   },
 };
@@ -200,8 +230,8 @@ export async function runStep(
   const result = await STEPS[step.kind](deps, { discovery, user: { id: userId, ...settings } });
 
   if (result.ok) {
-    await db.transaction(async (tx) => {
-      await result.save(tx);
+    const evaluationIds = await db.transaction(async (tx) => {
+      const created = await result.save(tx);
       await tx
         .update(processingSteps)
         .set({
@@ -211,52 +241,22 @@ export async function runStep(
           updatedAt: clock.now(),
         })
         .where(eq(processingSteps.id, stepId));
+      return created ?? [];
     });
     log.info("processing.step_completed", { step: step.kind });
+    for (const id of evaluationIds) await deps.queue.send(id, { kind: "evaluation" });
     return null;
   }
 
-  const reason = result.reason;
-
-  // The operator's cap is reached: the step waits, and the sweep runs it once
-  // the month resets (M1 spec, "Quota and spending"). Nothing is lost.
-  if (reason === "global_cap_reached") {
-    const later = clock.now();
-    await db
-      .update(processingSteps)
-      .set({ status: "pending", reason, nextAttemptAt: nextMonthStart(later), updatedAt: later })
-      .where(eq(processingSteps.id, stepId));
-    return null;
-  }
-
-  const delay = RETRY_DELAYS_SECONDS[step.retries];
-  if (TRANSIENT.has(reason) && delay !== undefined) {
-    const later = clock.now();
-    await db
-      .update(processingSteps)
-      .set({
-        status: "pending",
-        reason,
-        retries: step.retries + 1,
-        nextAttemptAt: new Date(later.getTime() + delay * 1000),
-        updatedAt: later,
-      })
-      .where(eq(processingSteps.id, stepId));
-    log.warn("processing.step_retry_scheduled", {
-      step: step.kind,
-      reason,
-      retry: step.retries + 1,
-    });
-    return { retryInSeconds: delay };
-  }
-
-  const status = SKIPPING.has(reason) ? "skipped" : "failed";
-  await db
-    .update(processingSteps)
-    .set({ status, reason, updatedAt: clock.now() })
-    .where(eq(processingSteps.id, stepId));
-  log.warn("processing.step_ended", { step: step.kind, status, reason });
-  return null;
+  const next = afterFailure(result.reason, step.retries, clock.now());
+  await db.update(processingSteps).set(next.set).where(eq(processingSteps.id, stepId));
+  log.warn("processing.step_attempt_failed", {
+    step: step.kind,
+    status: next.set.status,
+    reason: result.reason,
+    retries: step.retries,
+  });
+  return next.retryInSeconds === null ? null : { retryInSeconds: next.retryInSeconds };
 }
 
 export type RetryFailure = "not_found" | "not_retryable";
@@ -271,6 +271,13 @@ export async function retryStep(
   discoveryId: string,
   kind: string
 ): Promise<{ ok: true } | { ok: false; reason: RetryFailure }> {
+  if (kind === EVALUATIONS) {
+    const claimIds = await claimIdsOf({ db }, userId, discoveryId);
+    if (claimIds.length === 0) return { ok: false, reason: "not_found" };
+    const ids = await retryEvaluations({ db, clock }, userId, claimIds);
+    for (const id of ids) await queue.send(id, { kind: "evaluation" });
+    return ids.length > 0 ? { ok: true } : { ok: false, reason: "not_retryable" };
+  }
   const now = clock.now();
   const [reset] = await db
     .update(processingSteps)
@@ -301,7 +308,15 @@ export async function retryStep(
   return { ok: false, reason: exists ? "not_retryable" : "not_found" };
 }
 
-export type Step = { id: string; kind: StepKind; status: StepStatus; reason: StepReason | null };
+/** The Processing list's line for the Evaluations of a Discovery's Claims. */
+export const EVALUATIONS = "evaluations";
+
+export type Step = {
+  id: string;
+  kind: StepKind | typeof EVALUATIONS;
+  status: StepStatus;
+  reason: StepReason | null;
+};
 
 export type Processing = { status: ProcessingStatus; steps: Step[] };
 
@@ -314,7 +329,11 @@ export function deriveStatus(statuses: readonly StepStatus[]): ProcessingStatus 
   return "completed";
 }
 
-/** The processing state of one of the user's Discoveries; null if it is not theirs. */
+/**
+ * The processing state of one of the user's Discoveries; null if it is not
+ * theirs. Its Claims' latest Evaluations appear as one "evaluations" line,
+ * after the steps, and count towards the status.
+ */
 export async function getProcessing(
   { db }: { db: Database },
   userId: string,
@@ -331,7 +350,7 @@ export async function getProcessing(
     .where(and(eq(processingSteps.userId, userId), eq(processingSteps.discoveryId, discoveryId)));
   rows.sort((a, b) => STEP_KINDS.indexOf(a.kind) - STEP_KINDS.indexOf(b.kind));
   if (rows.length === 0) return null;
-  const steps = rows.map((row) => ({
+  const steps: Step[] = rows.map((row) => ({
     id: row.id,
     kind: row.kind,
     status: row.status,
@@ -343,6 +362,20 @@ export async function getProcessing(
         ? (row.reason as StepReason | null)
         : null,
   }));
+  const latest = [
+    ...(
+      await latestEvaluations({ db }, userId, await claimIdsOf({ db }, userId, discoveryId))
+    ).values(),
+  ];
+  if (latest.length > 0) {
+    const status = deriveStatus(latest.map((evaluation) => evaluation.status));
+    steps.push({
+      id: EVALUATIONS,
+      kind: EVALUATIONS,
+      status,
+      reason: latest.find((evaluation) => evaluation.reason !== null)?.reason ?? null,
+    });
+  }
   return { status: deriveStatus(steps.map((step) => step.status)), steps };
 }
 
@@ -379,7 +412,27 @@ export async function sweep({
     .limit(500);
   const due = [...recovered, ...lost];
   for (const step of due) await queue.send(step.id);
-  if (due.length > 0)
-    log.info("processing.sweep_queued", { recovered: recovered.length, lost: lost.length });
-  return due.length;
+  const evaluationIds = await sweepEvaluations({ db, clock });
+  for (const id of evaluationIds) await queue.send(id, { kind: "evaluation" });
+  if (due.length + evaluationIds.length > 0)
+    log.info("processing.sweep_queued", {
+      recovered: recovered.length,
+      lost: lost.length,
+      evaluations: evaluationIds.length,
+    });
+  return due.length + evaluationIds.length;
+}
+
+/**
+ * Resets the latest Evaluation of one of the user's Claims if it failed or was
+ * skipped, and queues it. Returns false if there was nothing to retry.
+ */
+export async function retryClaimEvaluation(
+  { db, clock, queue }: Pick<ProcessingDependencies, "db" | "clock" | "queue">,
+  userId: string,
+  claimId: string
+): Promise<boolean> {
+  const ids = await retryEvaluations({ db, clock }, userId, [claimId]);
+  for (const id of ids) await queue.send(id, { kind: "evaluation" });
+  return ids.length > 0;
 }
