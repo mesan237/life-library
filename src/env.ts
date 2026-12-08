@@ -36,6 +36,11 @@ export const variables = defineEnvVars({
       "Optional OpenAlex key (free at openalex.org/settings/api): its own USD 1/day budget, about 1,000 searches. Without it, calls share USD 0.10/day per IP address",
     schema: z.string().optional(),
   },
+  NCBI_API_KEY: {
+    description:
+      "Optional NCBI key for PubMed: 10 requests/s instead of 3. Free with an NCBI account",
+    schema: z.string().optional(),
+  },
   AI_USER_MONTHLY_BUDGET_USD: {
     description: "Each user's monthly AI budget in USD (P9). Default 1",
     schema: z.string().optional(),

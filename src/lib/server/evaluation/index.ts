@@ -23,9 +23,33 @@ import {
   STUCK_AFTER_MS,
   type WorkReason,
 } from "../processing/lifecycle";
-import type { Candidate, EvidenceSearch } from "./search";
+import { combineSearches } from "./combined";
+import { createEuropePmcSearch } from "./europe-pmc";
+import { createPubmedSearch } from "./pubmed";
+import { createOpenAlexSearch, type Candidate, type EvidenceSearch } from "./search";
 
-export { abstractFromInvertedIndex, createOpenAlexSearch } from "./search";
+export {
+  abstractFromInvertedIndex,
+  createOpenAlexSearch,
+  normalizeDoi,
+  plainText,
+  searchTerms,
+} from "./search";
+export { combineSearches } from "./combined";
+export { createEuropePmcSearch } from "./europe-pmc";
+export { createPubmedSearch, createRateLimiter, parsePubmedArticles } from "./pubmed";
+
+/** The production evidence search: OpenAlex, Europe PMC and PubMed together (ADR 0005). */
+export function createEvidenceSearch(keys: {
+  openAlexApiKey?: string | undefined;
+  ncbiApiKey?: string | undefined;
+}): EvidenceSearch {
+  return combineSearches([
+    createOpenAlexSearch({ apiKey: keys.openAlexApiKey }),
+    createEuropePmcSearch(),
+    createPubmedSearch({ apiKey: keys.ncbiApiKey }),
+  ]);
+}
 export type { Candidate, EvidenceSearch, SearchResult } from "./search";
 export type { Verdict };
 
@@ -43,6 +67,14 @@ const NOTHING_FOUND: Record<Language, string> = {
   en: "No research about this claim was found in the scholarly databases searched. This does not mean the claim is false: it may simply not have been studied, or be described in other words.",
   fr: "Aucune recherche sur cette affirmation n'a été trouvée dans les bases de données scientifiques consultées. Cela ne veut pas dire qu'elle est fausse : elle n'a peut-être pas été étudiée, ou est décrite avec d'autres mots.",
 };
+
+/** "openalex:4,europepmc:3,pubmed:3", for logs: where candidates came from, never what they say. */
+function providerCounts(candidates: Candidate[]): string {
+  const counts = new Map<string, number>();
+  for (const candidate of candidates)
+    counts.set(candidate.provider, (counts.get(candidate.provider) ?? 0) + 1);
+  return [...counts].map(([provider, count]) => `${provider}:${String(count)}`).join(",");
+}
 
 /** Cuts text at a word boundary so it is at most `length` characters, marking the cut. */
 function excerpt(text: string, length: number): string {
@@ -235,6 +267,7 @@ export async function runEvaluation(
     verdict,
     candidates: candidates.length,
     relied: relied.length,
+    providers: providerCounts(candidates),
   });
   return null;
 }

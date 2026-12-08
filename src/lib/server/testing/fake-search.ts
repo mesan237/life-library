@@ -41,5 +41,6 @@ export function candidate(n: number, abstract = `Abstract of study ${String(n)}.
     publicationType: "article",
     abstract,
     url: `https://doi.org/10.1/${String(n)}`,
+    doi: `10.1234/${String(n)}`,
   };
 }
