@@ -35,6 +35,16 @@ export const echoProvider: ModelProvider = {
           : [];
       return Promise.resolve({ ok: true, output: { language: "other", claims }, usage });
     }
+    if (request.task === "extract_discoveries") {
+      // The page's first three substantial paragraphs, marked as a stand-in.
+      const discoveries = between(request.prompt, "content")
+        .split("\n\n")
+        .map((paragraph) => paragraph.trim())
+        .filter((paragraph) => paragraph.length >= 40)
+        .slice(0, 3)
+        .map((paragraph) => ({ text: `Stand-in: ${paragraph}`.slice(0, 600), claims: [] }));
+      return Promise.resolve({ ok: true, output: { language: "other", discoveries }, usage });
+    }
     if (request.task === "write_queries") {
       // The Claim's words as one query: real OpenAlex results, no AI.
       const query = between(request.prompt, "claim")

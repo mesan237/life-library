@@ -1,9 +1,10 @@
 // What happens after an attempt at a unit of AI work (a processing step or an
 // Evaluation) that produced no result (AI spec §4). Shared so both behave the same.
 import { nextMonthStart, type GatewayFailure } from "../ai";
+import type { FetchFailure } from "../fetcher";
 
 /** Reason codes stored on failed, skipped or paused work (AI spec §4). */
-export type WorkReason = GatewayFailure | "evidence_search_error";
+export type WorkReason = GatewayFailure | FetchFailure | "evidence_search_error";
 
 /** Waits before automatic retries 1, 2 and 3 of a transient error. */
 export const RETRY_DELAYS_SECONDS = [30, 120, 600] as const;
@@ -19,9 +20,18 @@ export const EARLY_TOLERANCE_MS = 5_000;
 const TRANSIENT: ReadonlySet<WorkReason> = new Set<WorkReason>([
   "provider_error",
   "evidence_search_error",
+  "content_timeout",
 ]);
 /** Reasons that skip work rather than fail it. */
-const SKIPPING: ReadonlySet<WorkReason> = new Set<WorkReason>(["ai_off", "quota_reached"]);
+const SKIPPING: ReadonlySet<WorkReason> = new Set<WorkReason>([
+  "ai_off",
+  "quota_reached",
+  "content_not_found",
+  "content_blocked",
+  "content_unsupported",
+  "content_too_large",
+  "content_no_text",
+]);
 
 export type AfterFailure = {
   /** The columns to store. */

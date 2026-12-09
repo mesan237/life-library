@@ -122,6 +122,8 @@ export const captures = pgTable(
     url: text(),
     note: text(),
     transcript: text(),
+    /** For a URL Capture: the Source it created, or the existing one it matched (P18). */
+    sourceId: text(),
     /** Client-generated, so a capture sent twice (offline retries) is stored once. */
     idempotencyKey: text().notNull(),
     createdAt: timestamp({ withTimezone: true }).notNull(),
@@ -129,6 +131,10 @@ export const captures = pgTable(
   (table) => [
     unique().on(table.userId, table.idempotencyKey),
     unique().on(table.id, table.userId),
+    foreignKey({
+      columns: [table.sourceId, table.userId],
+      foreignColumns: [sources.id, sources.userId],
+    }),
     check("captures_kind_check", sql`${table.kind} in ('text', 'url')`),
     check(
       "captures_input_check",
@@ -180,10 +186,15 @@ export const sources = pgTable(
     kind: text({ enum: SOURCE_KINDS }).notNull(),
     name: text().notNull(),
     url: text(),
+    /** For Sources created by a URL Capture: the URL compared for duplicates (P18). */
+    normalizedUrl: text(),
     createdAt: timestamp({ withTimezone: true }).notNull(),
   },
   (table) => [
     unique().on(table.id, table.userId),
+    uniqueIndex("sources_user_id_normalized_url_index")
+      .on(table.userId, table.normalizedUrl)
+      .where(sql`${table.normalizedUrl} is not null`),
     index("sources_user_id_lower_name_index").on(table.userId, sql`lower(${table.name})`),
     check("sources_kind_check", sql`${table.kind} in ('person', 'book', 'url', 'other')`),
     check("sources_name_check", sql`length(${table.name}) > 0`),
@@ -500,5 +511,51 @@ export const evidence = pgTable(
       "evidence_stance_check",
       sql`${table.stance} is null or ${table.stance} in ('supports', 'contradicts')`
     ),
+  ]
+);
+
+export const RUN_KINDS = ["first", "find_more", "re_extract"] as const;
+
+/**
+ * One attempt to extract Discoveries from a URL Capture's content (AI spec §3.1).
+ * Same statuses as a processing step; "find more" and "re-extract" add runs.
+ */
+export const extractionRuns = pgTable(
+  "extraction_runs",
+  {
+    id: text().primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    captureId: text().notNull(),
+    sourceId: text().notNull(),
+    kind: text({ enum: RUN_KINDS }).notNull().default("first"),
+    status: text({ enum: STEP_STATUSES }).notNull().default("pending"),
+    reason: text(),
+    retries: integer().notNull().default(0),
+    nextAttemptAt: timestamp({ withTimezone: true }).notNull(),
+    /** The content was longer than the 60,000-token cap and was cut. */
+    truncated: boolean().notNull().default(false),
+    discoveryCount: integer(),
+    promptVersion: text(),
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+    updatedAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.captureId, table.userId],
+      foreignColumns: [captures.id, captures.userId],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.sourceId, table.userId],
+      foreignColumns: [sources.id, sources.userId],
+    }).onDelete("cascade"),
+    index().on(table.sourceId, table.createdAt),
+    index().on(table.status, table.nextAttemptAt),
+    check(
+      "extraction_runs_status_check",
+      sql`${table.status} in ('pending', 'running', 'completed', 'failed', 'skipped')`
+    ),
+    check("extraction_runs_kind_check", sql`${table.kind} in ('first', 'find_more', 're_extract')`),
   ]
 );

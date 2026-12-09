@@ -21,7 +21,10 @@
   <input type="hidden" name="idempotencyKey" value={form?.idempotencyKey ?? data.idempotencyKey} />
 
   <label for="text">What did you learn?</label>
-  <textarea id="text" name="text" rows="6" maxlength="10000" required>{form?.text ?? ""}</textarea>
+  <textarea id="text" name="text" aria-describedby="text-hint" rows="6" maxlength="10000" required
+    >{form?.text ?? ""}</textarea
+  >
+  <p id="text-hint" class="hint">Write it in your own words, or paste a link to an article.</p>
 
   <fieldset class="source">
     <legend>Source <span class="optional">(optional)</span></legend>

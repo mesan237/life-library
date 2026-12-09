@@ -3,6 +3,7 @@ import { createModelProvider, parseAiLimits, parseModelConfig } from "../lib/ser
 import { systemClock } from "../lib/server/clock";
 import { connectDatabase } from "../lib/server/db";
 import { createEvidenceSearch } from "../lib/server/evaluation";
+import { createHttpFetcher } from "../lib/server/fetcher";
 import { log } from "../lib/server/log";
 import { bossQueue, registerProcessingWorker } from "../lib/server/processing/queue";
 import { startWorker } from "./start-worker";
@@ -42,6 +43,7 @@ await registerProcessingWorker(boss, {
     openAlexApiKey: process.env["OPENALEX_API_KEY"],
     ncbiApiKey: process.env["NCBI_API_KEY"],
   }),
+  fetcher: createHttpFetcher(),
   queue: bossQueue(boss),
 });
 

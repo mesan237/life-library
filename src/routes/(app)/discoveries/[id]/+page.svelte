@@ -53,7 +53,13 @@
     <h1 class="label">You wrote</h1>
     <p class="text">{discovery.text}</p>
   {:else}
-    <h1 class="label">AI</h1>
+    <h1 class="label">
+      AI{#if discovery.source}, from <a
+          href={resolve("/(app)/sources/[id]", { id: discovery.source.id })}
+        >
+          {discovery.source.name}
+        </a>{/if}
+    </h1>
     <div class="panel ai"><p class="text">{discovery.text}</p></div>
   {/if}
   <p class="hint">Captured <LocalDate date={discovery.createdAt} /></p>

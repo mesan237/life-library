@@ -1,6 +1,9 @@
 <script lang="ts">
   import LocalDate from "#lib/components/LocalDate.svelte";
+  import StatusIcon from "#lib/components/StatusIcon.svelte";
+  import { reasonMessage, STATUS_LABELS } from "#lib/processing-wording.ts";
   import { SOURCE_KIND_LABELS } from "#lib/source-kinds.ts";
+  import { invalidate } from "$app/navigation";
   import { resolve } from "$app/paths";
   import type { PageProps } from "./$types";
 
@@ -8,6 +11,24 @@
   let source = $derived(data.source);
   let here = $derived(resolve("/(app)/sources/[id]", { id: source.id }));
   const kinds = Object.entries(SOURCE_KIND_LABELS);
+  let extraction = $derived(data.extraction);
+  let active = $derived(
+    extraction?.status === "running" ||
+      (extraction?.status === "pending" && extraction.reason !== "global_cap_reached")
+  );
+  // A reason the content could not be read: adding a Discovery by hand is the way forward.
+  let unreadable = $derived(
+    extraction?.status === "skipped" && (extraction.reason ?? "").startsWith("content_")
+  );
+
+  // While the extraction is waiting or running, refresh every 5 s without a full reload.
+  $effect(() => {
+    if (!active) return;
+    const timer = setInterval(() => void invalidate("app:processing"), 5000);
+    return () => {
+      clearInterval(timer);
+    };
+  });
 </script>
 
 <svelte:head>
@@ -42,6 +63,11 @@
     <p><button type="submit">Save</button> <a href={here}>Cancel</a></p>
   </form>
 {:else}
+  {#if data.capturedBefore}
+    <p class="toast" role="status">
+      You captured this on <LocalDate date={data.capturedBefore} />.
+    </p>
+  {/if}
   <h1 class="name">{source.name}</h1>
   <p class="hint">{SOURCE_KIND_LABELS[source.kind]}</p>
   {#if source.url}
@@ -55,6 +81,46 @@
       Add a Discovery by hand
     </a>
   </p>
+{/if}
+
+{#if extraction}
+  <section class="extraction" aria-labelledby="extraction-title">
+    <h2 id="extraction-title">Extraction</h2>
+    {#if extraction.status === "completed"}
+      <p class="status-line">
+        <StatusIcon status="completed" />
+        {#if extraction.discoveryCount === 0}
+          No Discoveries found.
+        {:else}
+          {extraction.discoveryCount}
+          {extraction.discoveryCount === 1 ? "Discovery" : "Discoveries"} found.
+        {/if}
+      </p>
+      {#if extraction.truncated}
+        <p class="hint">This was very long, so only its first part was read.</p>
+      {/if}
+    {:else}
+      <p class="status-line" aria-live="polite">
+        <StatusIcon status={extraction.status} />
+        {STATUS_LABELS[extraction.status]}
+      </p>
+      {#if extraction.reason}<p class="hint">{reasonMessage(extraction.reason)}</p>{/if}
+      {#if unreadable}
+        <p>
+          You can still add what you learned by hand.
+          <a href={resolve(`/(app)/capture?source=${source.id}`)}>Add a Discovery by hand</a>
+        </p>
+      {/if}
+      {#if extraction.status === "failed" || extraction.status === "skipped"}
+        <form method="POST" action="?/retry" class="retry">
+          {#if extraction.reason === "ai_off"}
+            <a href={resolve("/(app)/settings")}>Turn on in Settings</a>
+          {/if}
+          <button class="small" type="submit">Retry</button>
+        </form>
+      {/if}
+    {/if}
+  </section>
 {/if}
 
 <section aria-labelledby="discoveries-title">
@@ -91,6 +157,32 @@
 </section>
 
 <style>
+  .status-line {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0;
+    font-weight: 600;
+  }
+  .retry {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+    margin-top: 0.5rem;
+  }
+  .small {
+    padding: 0.25rem 1rem;
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+  .toast {
+    background: var(--panel);
+    border-radius: 8px;
+    padding: 0.5rem 1rem;
+    font-weight: 600;
+  }
   .name,
   .url {
     overflow-wrap: anywhere;

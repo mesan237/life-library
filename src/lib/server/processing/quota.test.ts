@@ -5,6 +5,7 @@ import { aiUsage } from "../db/schema";
 import { addNote, captureText, getDiscovery, type LibraryDependencies } from "../library";
 import { createFakeClock, type FakeClock } from "../testing/fake-clock";
 import { createFakeModel, type FakeModel } from "../testing/fake-model";
+import { createFakeFetcher } from "../testing/fake-fetcher";
 import { createFakeQueue, type FakeQueue } from "../testing/fake-queue";
 import { createFakeSearch } from "../testing/fake-search";
 import { createTestDatabase, type TestDatabase } from "../testing/test-db";
@@ -44,6 +45,7 @@ describe("quotas and the global cap", () => {
       limits: { userMonthlyBudgetUsd: BUDGET, globalMonthlyCapUsd: CAP },
       queue,
       search: createFakeSearch(),
+      fetcher: createFakeFetcher(),
     };
     library = {
       db: database.db,
