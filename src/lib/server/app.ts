@@ -10,6 +10,7 @@ import {
   BETTER_AUTH_URL,
   DATABASE_URL,
   GOOGLE_GENERATIVE_AI_API_KEY,
+  NCBI_API_KEY,
   OPENALEX_API_KEY,
 } from "$app/env/private";
 import { redirect } from "@sveltejs/kit";
@@ -19,7 +20,7 @@ import { createAuth, type Auth, type CurrentUser } from "./account";
 import { createModelProvider, parseAiLimits, parseModelConfig, type AiLimits } from "./ai";
 import { systemClock, type Clock } from "./clock";
 import { connectDatabase, type Database } from "./db";
-import { createOpenAlexSearch } from "./evaluation";
+import { createEvidenceSearch } from "./evaluation";
 import type { LibraryDependencies } from "./library";
 import { log } from "./log";
 import { createSteps, type ProcessingQueue } from "./processing";
@@ -63,7 +64,10 @@ async function startQueue(
       { googleApiKey: GOOGLE_GENERATIVE_AI_API_KEY, anthropicApiKey: ANTHROPIC_API_KEY },
       { allowFake: true }
     );
-    const search = createOpenAlexSearch({ apiKey: OPENALEX_API_KEY });
+    const search = createEvidenceSearch({
+      openAlexApiKey: OPENALEX_API_KEY,
+      ncbiApiKey: NCBI_API_KEY,
+    });
     await registerProcessingWorker(boss, { db, clock, queue, provider, models, limits, search });
   } else {
     await createProcessingQueues(boss);

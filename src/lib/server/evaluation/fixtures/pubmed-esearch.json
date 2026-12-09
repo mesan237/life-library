@@ -1,0 +1,20 @@
+{
+  "header": { "type": "esearch", "version": "0.3" },
+  "esearchresult": {
+    "count": "18",
+    "retmax": "2",
+    "retstart": "0",
+    "idlist": ["43025787", "42836311"],
+    "translationset": [
+      {
+        "from": "magnesium",
+        "to": "\"magnesium\"[Supplementary Concept] OR \"magnesium\"[All Fields] OR \"magnesium\"[MeSH Terms] OR \"magnesium's\"[All Fields] OR \"magnesiums\"[All Fields]"
+      },
+      {
+        "from": "sleep latency",
+        "to": "\"sleep latency\"[MeSH Terms] OR (\"sleep\"[All Fields] AND \"latency\"[All Fields]) OR \"sleep latency\"[All Fields]"
+      }
+    ],
+    "querytranslation": "(\"magnesium\"[Supplementary Concept] OR \"magnesium\"[All Fields] OR \"magnesium\"[MeSH Terms] OR \"magnesium s\"[All Fields] OR \"magnesiums\"[All Fields]) AND (\"sleep latency\"[MeSH Terms] OR (\"sleep\"[All Fields] AND \"latency\"[All Fields]) OR \"sleep latency\"[All Fields]) AND \"hasabstract\"[All Fields]"
+  }
+}

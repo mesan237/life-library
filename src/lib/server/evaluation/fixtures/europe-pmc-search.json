@@ -1,0 +1,266 @@
+{
+  "version": "6.9",
+  "hitCount": 1281,
+  "nextCursorMark": "AoIIQKToHig1NjcyODcyMw==",
+  "nextPageUrl": "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=magnesium+sleep+latency+AND+HAS_ABSTRACT%3AY&cursorMark=AoIIQKToHig1NjcyODcyMw%3D%3D&resultType=core&pageSize=2&format=json",
+  "request": {
+    "queryString": "magnesium sleep latency AND HAS_ABSTRACT:Y",
+    "resultType": "core",
+    "cursorMark": "*",
+    "pageSize": 2,
+    "sort": "",
+    "synonym": false
+  },
+  "resultList": {
+    "result": [
+      {
+        "id": "43025787",
+        "source": "MED",
+        "pmid": "43025787",
+        "doi": "10.1016/j.envpol.2026.129546",
+        "title": "Prenatal Exposure to Heavy Metal(loid)s and Essential Elements and Infant Sleep: A Metabolome-Wide Analysis in the Shanghai Birth Cohort.",
+        "authorString": "Wu R, Zhang T, Xie M, He X, Ouyang F, Xu J, Zhang J, Huang Y, Shanghai Birth Cohort.",
+        "authorList": {
+          "author": [
+            {
+              "fullName": "Wu R",
+              "firstName": "Ruisi",
+              "lastName": "Wu"
+            },
+            {
+              "fullName": "Zhang T",
+              "firstName": "Tian",
+              "lastName": "Zhang"
+            },
+            {
+              "fullName": "Xie M",
+              "firstName": "Mengxuan",
+              "lastName": "Xie"
+            },
+            {
+              "fullName": "He X",
+              "firstName": "Xiaoqing",
+              "lastName": "He"
+            },
+            {
+              "fullName": "Ouyang F",
+              "firstName": "Fengxiu",
+              "lastName": "Ouyang"
+            }
+          ]
+        },
+        "journalInfo": {
+          "volume": "413",
+          "journalIssueId": 4328571,
+          "dateOfPublication": "2027 Jan",
+          "monthOfPublication": 1,
+          "yearOfPublication": 2027,
+          "journal": {
+            "medlineAbbreviation": "Environ Pollut",
+            "title": "Environmental pollution (Barking, Essex : 1987)",
+            "essn": "1873-6424",
+            "issn": "0269-7491",
+            "nlmid": "8804476",
+            "isoabbreviation": "Environ Pollut"
+          },
+          "printPublicationDate": "2027-01-01"
+        },
+        "pubYear": "2027",
+        "pageInfo": "129546",
+        "abstractText": "<h4>Background</h4>Prenatal exposure to heavy metal(loid)s is associated with impaired neurodevelopment, but its relationship with infant sleep outcomes remains …",
+        "publicationStatus": "ppublish",
+        "language": "eng",
+        "pubModel": "Print-Electronic",
+        "pubTypeList": {
+          "pubType": ["Journal Article"]
+        },
+        "subsetList": {
+          "subset": [
+            {
+              "code": "IM",
+              "name": "Index Medicus"
+            }
+          ]
+        },
+        "fullTextUrlList": {
+          "fullTextUrl": [
+            {
+              "availability": "Subscription required",
+              "availabilityCode": "S",
+              "documentStyle": "doi",
+              "site": "DOI",
+              "url": "https://doi.org/10.1016/j.envpol.2026.129546"
+            }
+          ]
+        },
+        "isOpenAccess": "N",
+        "inEPMC": "N",
+        "inPMC": "N",
+        "citedByCount": 0,
+        "hasReferences": "Y",
+        "hasTextMinedTerms": "Y",
+        "hasDbCrossReferences": "N",
+        "hasPDF": "N",
+        "hasBook": "N",
+        "hasSuppl": "N",
+        "hasLabsLinks": "N",
+        "hasData": "N",
+        "authMan": "N",
+        "epmcAuthMan": "N",
+        "nihAuthMan": "N",
+        "hasTMAccessionNumbers": "N",
+        "dateOfCompletion": "2026-12-06",
+        "dateOfCreation": "2026-11-13",
+        "dateOfRevision": "2026-12-06",
+        "electronicPublicationDate": "2026-11-13",
+        "firstPublicationDate": "2026-11-13",
+        "firstIndexDate": "2026-11-14",
+        "hasEvaluations": "N"
+      },
+      {
+        "id": "42898318",
+        "source": "MED",
+        "pmid": "42898318",
+        "pmcid": "PMC13677828",
+        "fullTextIdList": {
+          "fullTextId": ["PMC13677828"]
+        },
+        "doi": "10.3389/fimmu.2026.1942979",
+        "title": "Case Report: Narcolepsy associated with anti-Ma2 antibody positivity.",
+        "authorString": "Lv Y, Lv H, Huang Y, Long X, Zhou J.",
+        "authorList": {
+          "author": [
+            {
+              "fullName": "Lv Y",
+              "firstName": "Yefan",
+              "lastName": "Lv"
+            },
+            {
+              "fullName": "Lv H",
+              "firstName": "Hui",
+              "lastName": "Lv"
+            },
+            {
+              "fullName": "Huang Y",
+              "firstName": "Yike",
+              "lastName": "Huang"
+            },
+            {
+              "fullName": "Long X",
+              "firstName": "Xiaoyan",
+              "lastName": "Long"
+            },
+            {
+              "fullName": "Zhou J",
+              "firstName": "Jinxia",
+              "lastName": "Zhou"
+            }
+          ]
+        },
+        "dataLinksTagsList": {
+          "dataLinkstag": ["supporting_data"]
+        },
+        "journalInfo": {
+          "volume": "17",
+          "journalIssueId": 4103356,
+          "dateOfPublication": "2026 ",
+          "monthOfPublication": 0,
+          "yearOfPublication": 2026,
+          "journal": {
+            "medlineAbbreviation": "Front Immunol",
+            "title": "Frontiers in immunology",
+            "essn": "1664-3224",
+            "issn": "1664-3224",
+            "nlmid": "101560960",
+            "isoabbreviation": "Front Immunol"
+          },
+          "printPublicationDate": "2026-01-01"
+        },
+        "pubYear": "2026",
+        "pageInfo": "1942979",
+        "abstractText": "<h4>Background</h4>Several intraneuronal antibodies have been identified in association with paraneoplastic encephalitis, including anti-Ma and anti-Yo antibodi …",
+        "publicationStatus": "epublish",
+        "language": "eng",
+        "pubModel": "Electronic-eCollection",
+        "pubTypeList": {
+          "pubType": [
+            "Research Support, Non-U.S. Gov't",
+            "Journal Article",
+            "Case Reports",
+            "case-report"
+          ]
+        },
+        "keywordList": {
+          "keyword": [
+            "Immunotherapy",
+            "Cataplexy",
+            "Narcolepsy",
+            "Anti‑ma2 Antibody",
+            "Anti‑yo Antibody"
+          ]
+        },
+        "subsetList": {
+          "subset": [
+            {
+              "code": "IM",
+              "name": "Index Medicus"
+            }
+          ]
+        },
+        "fullTextUrlList": {
+          "fullTextUrl": [
+            {
+              "availability": "Subscription required",
+              "availabilityCode": "S",
+              "documentStyle": "doi",
+              "site": "DOI",
+              "url": "https://doi.org/10.3389/fimmu.2026.1942979"
+            },
+            {
+              "availability": "Open access",
+              "availabilityCode": "OA",
+              "documentStyle": "html",
+              "site": "Europe_PMC",
+              "url": "https://europepmc.org/articles/PMC13677828"
+            },
+            {
+              "availability": "Open access",
+              "availabilityCode": "OA",
+              "documentStyle": "pdf",
+              "site": "Europe_PMC",
+              "url": "https://europepmc.org/articles/PMC13677828?pdf=render"
+            }
+          ]
+        },
+        "isOpenAccess": "Y",
+        "inEPMC": "Y",
+        "inPMC": "Y",
+        "citedByCount": 0,
+        "hasReferences": "Y",
+        "hasTextMinedTerms": "Y",
+        "hasDbCrossReferences": "N",
+        "hasPDF": "Y",
+        "hasBook": "N",
+        "hasSuppl": "N",
+        "hasLabsLinks": "N",
+        "hasData": "Y",
+        "license": "cc by",
+        "authMan": "N",
+        "epmcAuthMan": "N",
+        "nihAuthMan": "N",
+        "hasTMAccessionNumbers": "Y",
+        "tmAccessionTypeList": {
+          "accessionType": ["doi"]
+        },
+        "dateOfCompletion": "2026-10-20",
+        "dateOfCreation": "2026-10-20",
+        "dateOfRevision": "2026-11-17",
+        "electronicPublicationDate": "2026-10-05",
+        "firstPublicationDate": "2026-10-05",
+        "firstIndexDate": "2026-10-21",
+        "fullTextReceivedDate": "2026-10-21",
+        "hasEvaluations": "N"
+      }
+    ]
+  }
+}

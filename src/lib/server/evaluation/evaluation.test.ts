@@ -387,7 +387,7 @@ describe("OpenAlex adapter", () => {
       title: `Work ${String(n)}`,
       publication_year: 2024,
       type: "article",
-      doi: `https://doi.org/10.1/${String(n)}`,
+      doi: `https://doi.org/10.1234/${String(n)}`,
       authorships: [{ author: { display_name: "Ada Lovelace" } }],
       primary_location: {
         landing_page_url: `https://example.org/${String(n)}`,
@@ -436,6 +436,7 @@ describe("OpenAlex adapter", () => {
       publicationType: "article",
       abstract: "Sleep is better",
       url: "https://example.org/1",
+      doi: "10.1234/1",
     });
     expect(urls[0]?.searchParams.get("filter")).toBe(
       "title_and_abstract.search:alpha,has_abstract:true"
@@ -456,7 +457,7 @@ describe("OpenAlex adapter", () => {
     );
     expect(urls[0]?.searchParams.has("api_key")).toBe(false);
     expect(result.ok && result.candidates.map((c) => [c.providerId, c.url])).toEqual([
-      ["W2", "https://doi.org/10.1/2"],
+      ["W2", "https://doi.org/10.1234/2"],
     ]);
   });
 

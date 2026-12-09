@@ -1,0 +1,202 @@
+{
+  "meta": {
+    "notice": "No API key, so this request shares one free daily budget ($0.10) with everyone on your network's IP address. Get a free key with its own $1/day at https://openalex.org/settings/api and add api_key=YOUR_KEY to your requests. An AI agent can get one for its user in one call: POST https://api.openalex.org/api-keys with {\"email\": \"<your user's email>\"}; we email them a link, and the key works once they click it. Docs for agents: https://help.openalex.org/llms.txt",
+    "count": 39,
+    "db_response_time_ms": 20,
+    "page": 1,
+    "per_page": 2,
+    "groups_count": null,
+    "x_query": {
+      "oql": "get works with (magnesium sleep latency) in the title or abstract where it has an abstract",
+      "x_new_oql": "get works with (magnesium sleep latency) in the title or abstract where it has an abstract",
+      "oqo": {
+        "get_rows": "works",
+        "filter_rows": [
+          {
+            "column_id": "has_abstract",
+            "value": true
+          },
+          {
+            "column_id": "title_and_abstract.search",
+            "value": "magnesium sleep latency",
+            "operator": "has"
+          }
+        ]
+      },
+      "url": "/works?filter=has_abstract:true,title_and_abstract.search:magnesium sleep latency&per_page=2",
+      "order": "best matches first",
+      "order_default": true
+    },
+    "cost_usd": 0.001
+  },
+  "results": [
+    {
+      "id": "https://openalex.org/W7236933779",
+      "title": "Melatonin versus Magnesium Supplementation on Sleep Quality, Sleep Latency, and Total Sleep Time: A Systematic Review of Two Popular Over-the-Counter Supplements",
+      "display_name": "Melatonin versus Magnesium Supplementation on Sleep Quality, Sleep Latency, and Total Sleep Time: A Systematic Review of Two Popular Over-the-Counter Supplements",
+      "publication_year": 2026,
+      "type": "dissertation",
+      "doi": null,
+      "authorships": [
+        {
+          "author": {
+            "display_name": "Elena Nyborg"
+          }
+        }
+      ],
+      "primary_location": {
+        "id": "pmh:https://api.nva.unit.no/publication/019fdbffc287-889861af-6bfc-4abe-bb7b-04d579e5e51a",
+        "doi": null,
+        "is_oa": false,
+        "landing_page_url": "https://nva.sikt.no/registration/019fdbffc287-889861af-6bfc-4abe-bb7b-04d579e5e51a",
+        "pdf_url": null,
+        "source": {
+          "id": "https://openalex.org/S7407153562",
+          "display_name": "NVA (Nasjonalt vitenarkiv)",
+          "issn_l": null,
+          "issn": null,
+          "is_oa": false,
+          "is_in_doaj": false,
+          "is_core": false,
+          "is_suspected_hijacked": false,
+          "listed_in": [],
+          "host_organization": null,
+          "host_organization_name": null,
+          "host_organization_lineage": [],
+          "host_organization_lineage_names": [],
+          "type": "repository"
+        },
+        "license": null,
+        "license_id": null,
+        "version": "submittedVersion",
+        "is_accepted": false,
+        "is_published": false,
+        "raw_source_name": null,
+        "raw_type": "info:eu-repo/semantics/masterThesis"
+      },
+      "abstract_inverted_index": {
+        "Background.": [0],
+        "The": [1],
+        "dietary": [2],
+        "supplement": [3],
+        "industry": [4],
+        "represents": [5],
+        "a": [6],
+        "multibillion-dollar": [7],
+        "market": [8],
+        "promoting": [9],
+        "supplements": [10],
+        "with": [11],
+        "promises": [12],
+        "of": [13],
+        "improved": [14],
+        "health": [15],
+        "and": [16, 27],
+        "wellbeing.": [17],
+        "Social": [18],
+        "media": [19],
+        "has": [20],
+        "further": [21],
+        "amplified": [22],
+        "this": [23],
+        "through": [24],
+        "targeted": [25],
+        "advertisements": [26],
+        "promotion": [28],
+        "by": [29]
+      }
+    },
+    {
+      "id": "https://openalex.org/W2601734843",
+      "title": "Magnesium oxide supplements for the treatment of post-chemotherapy sleep disturbance.",
+      "display_name": "Magnesium oxide supplements for the treatment of post-chemotherapy sleep disturbance.",
+      "publication_year": 2017,
+      "type": "conference-abstract",
+      "doi": "https://doi.org/10.1200/jco.2017.35.5_suppl.175",
+      "authorships": [
+        {
+          "author": {
+            "display_name": "Cindy Alberts Carson"
+          }
+        }
+      ],
+      "primary_location": {
+        "id": "doi:10.1200/jco.2017.35.5_suppl.175",
+        "doi": "https://doi.org/10.1200/jco.2017.35.5_suppl.175",
+        "is_oa": false,
+        "landing_page_url": "https://doi.org/10.1200/jco.2017.35.5_suppl.175",
+        "pdf_url": null,
+        "source": {
+          "id": "https://openalex.org/S15137598",
+          "display_name": "Journal of Clinical Oncology",
+          "issn_l": "0732-183X",
+          "issn": ["0732-183X", "1527-7755"],
+          "is_oa": false,
+          "is_in_doaj": false,
+          "is_core": true,
+          "is_suspected_hijacked": false,
+          "listed_in": [
+            "anvur-scientific",
+            "cwts-core",
+            "dongbi-a",
+            "doyens",
+            "jufo-3",
+            "ki-jl-3",
+            "medline",
+            "norway-2",
+            "poland-200",
+            "russia-white-list-1",
+            "vabb-shw"
+          ],
+          "host_organization": "https://openalex.org/P4310315671",
+          "host_organization_name": "Lippincott Williams & Wilkins",
+          "host_organization_lineage": [
+            "https://openalex.org/P4310315671",
+            "https://openalex.org/P4310318547"
+          ],
+          "host_organization_lineage_names": ["Lippincott Williams & Wilkins", "Wolters Kluwer"],
+          "type": "journal"
+        },
+        "license": null,
+        "license_id": null,
+        "version": "publishedVersion",
+        "is_accepted": true,
+        "is_published": true,
+        "raw_source_name": "Journal of Clinical Oncology",
+        "raw_type": "journal-article"
+      },
+      "abstract_inverted_index": {
+        "175": [0],
+        "Background:": [1],
+        "While": [2],
+        "every": [3],
+        "cancer": [4, 13],
+        "patient": [5],
+        "suffers": [6],
+        "from": [7],
+        "anxiety": [8],
+        "and": [9],
+        "sleep": [10],
+        "disturbance": [11],
+        "during": [12],
+        "treatment,": [14],
+        "many": [15],
+        "physicians": [16],
+        "do": [17],
+        "not": [18],
+        "recognize": [19],
+        "that": [20],
+        "these": [21],
+        "problems": [22],
+        "can": [23],
+        "continue": [24],
+        "long": [25],
+        "after": [26],
+        "treatment": [27],
+        "has": [28],
+        "ended.": [29]
+      }
+    }
+  ],
+  "group_by": []
+}

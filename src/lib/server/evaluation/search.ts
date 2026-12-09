@@ -13,7 +13,18 @@ export type Candidate = {
   abstract: string;
   /** The provider's page for the document. */
   url: string;
+  /** Lower-case DOI without its https://doi.org/ prefix, used to merge providers' results. */
+  doi: string | null;
 };
+
+/** "https://doi.org/10.1/ABC" or "10.1/abc" → "10.1/abc"; anything else → null. */
+export function normalizeDoi(value: string | null | undefined): string | null {
+  const doi = value
+    ?.trim()
+    .replace(/^https?:\/\/(dx\.)?doi\.org\//i, "")
+    .toLowerCase();
+  return doi && /^10\.\d{4,9}\/\S+$/.test(doi) ? doi : null;
+}
 
 /**
  * `failed` means every query failed (a timeout, a 5xx, a rate limit or the daily
@@ -139,10 +150,43 @@ export function createOpenAlexSearch(options: {
           publicationType: work.type ?? null,
           abstract,
           url: webAddress(work.primary_location?.landing_page_url) ?? webAddress(work.doi) ?? id,
+          doi: normalizeDoi(work.doi),
         });
         if (candidates.length === limit) break;
       }
       return { ok: true, candidates };
     },
   };
+}
+
+const ENTITIES: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+};
+
+/** Plain text from a title or abstract that may hold HTML or XML markup and entities. */
+export function plainText(value: string | null | undefined): string {
+  return (value ?? "")
+    .replace(/<\/(h\d|p|div|li)>/gi, " ")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (match: string, code: string) => {
+      if (code.startsWith("#x") || code.startsWith("#X"))
+        return String.fromCodePoint(parseInt(code.slice(2), 16));
+      if (code.startsWith("#")) return String.fromCodePoint(parseInt(code.slice(1), 10));
+      return ENTITIES[code.toLowerCase()] ?? match;
+    })
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Keeps only letters, digits, spaces and hyphens, so a query cannot use a provider's query syntax. */
+export function searchTerms(query: string): string {
+  return query
+    .replace(/[^\p{L}\p{N}\s-]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
