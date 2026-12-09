@@ -331,6 +331,7 @@ export type Evidence = {
 
 export type Evaluation = EvaluationState & {
   explanation: string | null;
+  createdAt: Date;
   completedAt: Date | null;
   /** When the candidates were retrieved; null when nothing was relied on. */
   retrievedAt: Date | null;
@@ -338,44 +339,143 @@ export type Evaluation = EvaluationState & {
 };
 
 /** The newest Evaluation of one of the user's Claims, with its Evidence; null if there is none. */
+/** Every Evaluation of one of the user's Claims, newest first, with its Evidence. */
+async function loadEvaluations(
+  db: Database,
+  userId: string,
+  claimId: string
+): Promise<Evaluation[]> {
+  const rows = await db
+    .select()
+    .from(evaluations)
+    .where(and(eq(evaluations.userId, userId), eq(evaluations.claimId, claimId)))
+    .orderBy(desc(evaluations.createdAt), desc(evaluations.id));
+  if (rows.length === 0) return [];
+  const items = await db
+    .select()
+    .from(evidence)
+    .where(
+      and(
+        eq(evidence.userId, userId),
+        inArray(
+          evidence.evaluationId,
+          rows.map((row) => row.id)
+        )
+      )
+    )
+    .orderBy(asc(evidence.position));
+  return rows.map((row) => {
+    const own = items.filter((item) => item.evaluationId === row.id);
+    return {
+      id: row.id,
+      claimId: row.claimId,
+      status: row.status,
+      reason: visibleReason(row.status, row.reason),
+      verdict: row.verdict,
+      explanation: row.explanation,
+      createdAt: row.createdAt,
+      completedAt: row.completedAt,
+      retrievedAt: own[0]?.retrievedAt ?? null,
+      evidence: own.map((item) => ({
+        id: item.id,
+        provider: item.provider,
+        title: item.title,
+        authors: item.authors,
+        year: item.year,
+        venue: item.venue,
+        url: item.url,
+        excerpt: item.excerpt,
+        stance: item.stance,
+      })),
+    };
+  });
+}
+
+/** The newest Evaluation of one of the user's Claims, with its Evidence; null if there is none. */
 export async function getLatestEvaluation(
   { db }: { db: Database },
   userId: string,
   claimId: string
 ): Promise<Evaluation | null> {
-  const [row] = await db
-    .select()
+  return (await loadEvaluations(db, userId, claimId))[0] ?? null;
+}
+
+export type EvaluationHistory = {
+  /** The latest completed Evaluation: what is shown by default (P23). */
+  shown: Evaluation | null;
+  /**
+   * The newest attempt when it has not completed (waiting, running, failed or
+   * skipped) and is newer than `shown`. It never hides `shown`.
+   */
+  current: Evaluation | null;
+  /** Every other Evaluation, newest first: the dated history. */
+  earlier: Evaluation[];
+};
+
+/** A Claim's Evaluations arranged for the Claim screen (UX spec §3.7). */
+export async function getEvaluationHistory(
+  { db }: { db: Database },
+  userId: string,
+  claimId: string
+): Promise<EvaluationHistory> {
+  const all = await loadEvaluations(db, userId, claimId);
+  const shown = all.find((evaluation) => evaluation.status === "completed") ?? null;
+  const newest = all[0] ?? null;
+  const current = newest && newest.status !== "completed" ? newest : null;
+  const earlier = all.filter((evaluation) => evaluation !== shown && evaluation !== current);
+  return { shown, current, earlier };
+}
+
+/** The latest completed Verdict of each of the user's Claims given, by Claim id. */
+export async function latestVerdicts(
+  { db }: { db: Database },
+  userId: string,
+  claimIds: string[]
+): Promise<Map<string, { verdict: Verdict; completedAt: Date | null }>> {
+  const verdicts = new Map<string, { verdict: Verdict; completedAt: Date | null }>();
+  if (claimIds.length === 0) return verdicts;
+  const rows = await db
+    .select({
+      claimId: evaluations.claimId,
+      verdict: evaluations.verdict,
+      completedAt: evaluations.completedAt,
+    })
+    .from(evaluations)
+    .where(
+      and(
+        eq(evaluations.userId, userId),
+        inArray(evaluations.claimId, claimIds),
+        eq(evaluations.status, "completed")
+      )
+    )
+    .orderBy(desc(evaluations.createdAt), desc(evaluations.id));
+  for (const row of rows) {
+    if (row.verdict && !verdicts.has(row.claimId))
+      verdicts.set(row.claimId, { verdict: row.verdict, completedAt: row.completedAt });
+  }
+  return verdicts;
+}
+
+/**
+ * Appends a new pending Evaluation to one of the user's Claims (P23): earlier
+ * ones are never changed. Refused while one is already waiting or running.
+ * The caller checks the Claim is the user's and queues the returned id.
+ */
+export async function requestEvaluation(
+  { db, clock }: { db: Database; clock: { now(): Date } },
+  userId: string,
+  claimId: string
+): Promise<{ ok: true; evaluationId: string } | { ok: false; reason: "in_progress" }> {
+  const [newest] = await db
+    .select({ status: evaluations.status })
     .from(evaluations)
     .where(and(eq(evaluations.userId, userId), eq(evaluations.claimId, claimId)))
     .orderBy(desc(evaluations.createdAt), desc(evaluations.id))
     .limit(1);
-  if (!row) return null;
-  const items = await db
-    .select()
-    .from(evidence)
-    .where(and(eq(evidence.userId, userId), eq(evidence.evaluationId, row.id)))
-    .orderBy(asc(evidence.position));
-  return {
-    id: row.id,
-    claimId: row.claimId,
-    status: row.status,
-    reason: visibleReason(row.status, row.reason),
-    verdict: row.verdict,
-    explanation: row.explanation,
-    completedAt: row.completedAt,
-    retrievedAt: items[0]?.retrievedAt ?? null,
-    evidence: items.map((item) => ({
-      id: item.id,
-      provider: item.provider,
-      title: item.title,
-      authors: item.authors,
-      year: item.year,
-      venue: item.venue,
-      url: item.url,
-      excerpt: item.excerpt,
-      stance: item.stance,
-    })),
-  };
+  if (newest?.status === "pending" || newest?.status === "running")
+    return { ok: false, reason: "in_progress" };
+  const [evaluationId = ""] = await createEvaluations(db, userId, [claimId], clock.now());
+  return { ok: true, evaluationId };
 }
 
 /**
