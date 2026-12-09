@@ -18,7 +18,7 @@ import {
   type ReviewStatus,
 } from "#lib/server/library/index.ts";
 import { nextMonthStart } from "#lib/server/ai/index.ts";
-import { latestEvaluations } from "#lib/server/evaluation/index.ts";
+import { latestEvaluations, latestVerdicts } from "#lib/server/evaluation/index.ts";
 import { getProcessing, retryStep } from "#lib/server/processing/index.ts";
 import { error, fail, redirect } from "@sveltejs/kit";
 import type { Actions, PageServerLoad } from "./$types";
@@ -46,9 +46,16 @@ export const load: PageServerLoad = async ({ locals, params, url, depends }) => 
     discovery,
     categories: await listCategories({ db }, user.id),
     processing: await getProcessing({ db }, user.id, discovery.id),
-    // The latest Evaluation of each Claim, by Claim id.
+    // The newest Evaluation of each Claim (its status), and its latest completed Verdict.
     evaluations: Object.fromEntries(
       await latestEvaluations(
+        { db },
+        user.id,
+        discovery.claims.map((claim) => claim.id)
+      )
+    ),
+    verdicts: Object.fromEntries(
+      await latestVerdicts(
         { db },
         user.id,
         discovery.claims.map((claim) => claim.id)

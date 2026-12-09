@@ -105,13 +105,14 @@
     <ul class="claims">
       {#each discovery.claims as claim (claim.id)}
         {@const evaluation = data.evaluations[claim.id]}
+        {@const verdict = data.verdicts[claim.id]?.verdict}
         <li>
           <a href={resolve("/(app)/claims/[id]", { id: claim.id })}>{claim.text}</a>
           {#if claim.riskLevel !== "low"}<RiskBadge level={claim.riskLevel} />{/if}
-          {#if evaluation?.verdict}
+          {#if verdict}
             <span class="claim-verdict">
-              <VerdictBadge verdict={evaluation.verdict} />
-              <span class="hint">{VERDICT_MEANINGS[evaluation.verdict]}</span>
+              <VerdictBadge {verdict} />
+              <span class="hint">{VERDICT_MEANINGS[verdict]}</span>
             </span>
           {:else if evaluation}
             <span class="status-line hint">

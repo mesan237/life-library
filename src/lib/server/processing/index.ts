@@ -36,12 +36,13 @@ import { log } from "../log";
 import {
   createEvaluations,
   latestEvaluations,
+  requestEvaluation,
   retryEvaluations,
   runEvaluation,
   sweepEvaluations,
   type EvidenceSearch,
 } from "../evaluation";
-import { claimIdsOf } from "../library";
+import { claimIdsOf, getClaim } from "../library";
 
 export type StepKind = (typeof STEP_KINDS)[number];
 export type StepStatus = (typeof STEP_STATUSES)[number];
@@ -435,4 +436,28 @@ export async function retryClaimEvaluation(
   const ids = await retryEvaluations({ db, clock }, userId, [claimId]);
   for (const id of ids) await queue.send(id, { kind: "evaluation" });
   return ids.length > 0;
+}
+
+export type EvaluateAgainFailure = "not_found" | "ai_off" | "in_progress";
+
+/**
+ * "Evaluate again" (story 53, P23): appends a fresh Evaluation of one of the
+ * user's Claims and queues it. It uses quota like any Evaluation. Refused when
+ * AI is off, so nothing is queued that would only be skipped.
+ */
+export async function evaluateAgain(
+  { db, clock, queue }: Pick<ProcessingDependencies, "db" | "clock" | "queue">,
+  userId: string,
+  claimId: string
+): Promise<{ ok: true } | { ok: false; reason: EvaluateAgainFailure }> {
+  const [claim, settings] = await Promise.all([
+    getClaim({ db }, userId, claimId),
+    getSettings(db, userId),
+  ]);
+  if (!claim || !settings) return { ok: false, reason: "not_found" };
+  if (!settings.aiEnabled) return { ok: false, reason: "ai_off" };
+  const requested = await requestEvaluation({ db, clock }, userId, claimId);
+  if (!requested.ok) return requested;
+  await queue.send(requested.evaluationId, { kind: "evaluation" });
+  return { ok: true };
 }
