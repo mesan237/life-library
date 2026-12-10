@@ -18,5 +18,12 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+      # The build validates the required environment variables (src/env.ts). These
+      # placeholders only satisfy that check: nothing connects to them during the build,
+      # and real values are set at run time (Fly secrets in production).
       - run: npm run build
+        env:
+          DATABASE_URL: postgres://ci:ci@localhost:5432/ci
+          BETTER_AUTH_SECRET: ci-build-placeholder-not-a-real-secret-000000
+          BETTER_AUTH_URL: http://localhost:3000
       - run: npm run check:bundle
