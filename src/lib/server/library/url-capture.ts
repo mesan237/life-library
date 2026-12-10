@@ -1,7 +1,7 @@
 // Library module: URL Captures (M1 spec, "Capture as a stored record"; P18).
 // Re-exported from ./index; other modules use it only through there.
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { Clock } from "../clock";
 import type { Database } from "../db";
 import { youtubeVideoId, youtubeWatchUrl } from "../../youtube";
@@ -328,4 +328,24 @@ export async function saveExtractedDiscoveries(
     saved.push({ discoveryId, claimIds: claimRows.map((row) => row.id) });
   }
   return saved;
+}
+
+/**
+ * The URL Capture a new extraction run of one of the user's Sources should read:
+ * the latest one with a transcript (videos), else the latest. Null if the Source
+ * has no URL Capture (a Source named by hand).
+ */
+export async function latestUrlCaptureOf(
+  { db }: { db: Database },
+  userId: string,
+  sourceId: string
+): Promise<string | null> {
+  const rows = await db
+    .select({ id: captures.id, transcript: captures.transcript })
+    .from(captures)
+    .where(
+      and(eq(captures.userId, userId), eq(captures.sourceId, sourceId), eq(captures.kind, "url"))
+    )
+    .orderBy(desc(captures.createdAt), desc(captures.id));
+  return (rows.find((row) => row.transcript !== null) ?? rows[0])?.id ?? null;
 }

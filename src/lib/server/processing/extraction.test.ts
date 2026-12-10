@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { updateSettings } from "../account";
 import { CONTENT_TOKEN_CAP } from "../ai";
 import {
+  captureText,
   captureUrl,
   deleteDiscovery,
   getDiscovery,
@@ -25,6 +26,7 @@ import {
   getExtraction,
   getProcessing,
   queueSourceExtraction,
+  requestExtraction,
   RETRY_DELAYS_SECONDS,
   retryExtraction,
   runExtraction,
@@ -490,5 +492,162 @@ describe("URL Capture and extraction runs", () => {
     await runExtraction(deps, runId);
     expect(model.requests[0]?.system).toContain("PDF document");
     expect((await getSource(deps, userId, sourceId))?.name).toBe("Sleep report 2026");
+  });
+
+  describe("find more and re-extract", () => {
+    /** A Source whose first run completed with the given Discoveries. */
+    async function extracted(userId: string, count: number) {
+      const captured = await capture(userId, "https://example.com/long-read");
+      fetcher.script(PAGE);
+      model.script("extract_discoveries", {
+        output: {
+          language: "en",
+          discoveries: Array.from({ length: count }, (_, i) => discovery(i + 1)),
+        },
+      });
+      await runExtraction(deps, captured.runId);
+      queue.take();
+      model.requests.length = 0;
+      // A later request happens later: the Source shows the latest run.
+      clock.advance(60_000);
+      return captured.sourceId;
+    }
+
+    async function texts(userId: string, sourceId: string) {
+      return (await listDiscoveries(deps, userId, { sourceId })).discoveries.map((d) =>
+        d.text.slice(0, 15)
+      );
+    }
+
+    it("finds more: sends the existing Discoveries, drops exact repeats, and keeps every one", async () => {
+      const userId = await createTestUser(database.db);
+      const sourceId = await extracted(userId, 2);
+
+      expect(await requestExtraction(deps, userId, sourceId, "find_more")).toEqual({ ok: true });
+      const [job] = queue.take();
+      expect(job?.kind).toBe("extraction");
+      expect(await getExtraction(deps, userId, sourceId)).toMatchObject({
+        status: "pending",
+        kind: "find_more",
+      });
+
+      fetcher.script(PAGE);
+      // The model repeats idea 2 word for word, and finds idea 3.
+      model.script("extract_discoveries", {
+        output: { language: "en", discoveries: [discovery(2), discovery(3)] },
+      });
+      await runExtraction(deps, job?.stepId ?? "");
+
+      const prompt = model.requests[0]?.prompt ?? "";
+      expect(prompt).toContain("<existing>");
+      expect(prompt).toContain(discovery(1).text);
+      expect(model.requests[0]?.system).toContain("Skip every idea already listed");
+      expect(await getExtraction(deps, userId, sourceId)).toMatchObject({
+        status: "completed",
+        kind: "find_more",
+        discoveryCount: 1,
+      });
+      expect((await texts(userId, sourceId)).sort()).toEqual([
+        "Idea number 1 f",
+        "Idea number 2 f",
+        "Idea number 3 f",
+      ]);
+    });
+
+    it("re-extracts: fetches the content again, adds new Discoveries and keeps the old ones", async () => {
+      const userId = await createTestUser(database.db);
+      const sourceId = await extracted(userId, 2);
+      expect(await requestExtraction(deps, userId, sourceId, "re_extract")).toEqual({ ok: true });
+      const [job] = queue.take();
+
+      fetcher.script({ title: "Sleep better tonight, updated", text: PAGE.text });
+      model.script("extract_discoveries", {
+        output: { language: "en", discoveries: [discovery(1), discovery(4)] },
+      });
+      await runExtraction(deps, job?.stepId ?? "");
+
+      expect(fetcher.urls.at(-1)).toBe("https://example.com/long-read");
+      // A fresh extraction: the model is not told what exists, but repeats are still dropped.
+      expect(model.requests[0]?.prompt).not.toContain("<existing>");
+      expect(await getExtraction(deps, userId, sourceId)).toMatchObject({
+        status: "completed",
+        kind: "re_extract",
+        discoveryCount: 1,
+      });
+      expect((await texts(userId, sourceId)).sort()).toEqual([
+        "Idea number 1 f",
+        "Idea number 2 f",
+        "Idea number 4 f",
+      ]);
+    });
+
+    it("keeps existing Discoveries when a later run fails or finds nothing", async () => {
+      const userId = await createTestUser(database.db);
+      const sourceId = await extracted(userId, 3);
+      await requestExtraction(deps, userId, sourceId, "re_extract");
+      const [job] = queue.take();
+      fetcher.script("content_blocked");
+      await runExtraction(deps, job?.stepId ?? "");
+      expect(await getExtraction(deps, userId, sourceId)).toMatchObject({
+        status: "skipped",
+        reason: "content_blocked",
+        kind: "re_extract",
+      });
+      expect(await texts(userId, sourceId)).toHaveLength(3);
+    });
+
+    it("refuses while a run is waiting, before any run completed, with AI off, and for a Source named by hand", async () => {
+      const userId = await createTestUser(database.db);
+      const pending = await capture(userId, "https://example.com/pending");
+      expect(await requestExtraction(deps, userId, pending.sourceId, "re_extract")).toEqual({
+        ok: false,
+        reason: "in_progress",
+      });
+
+      fetcher.script("content_blocked");
+      await runExtraction(deps, pending.runId);
+      expect(await requestExtraction(deps, userId, pending.sourceId, "find_more")).toEqual({
+        ok: false,
+        reason: "nothing_extracted_yet",
+      });
+      // Re-extract is how an unreadable page is tried again on purpose.
+      expect(await requestExtraction(deps, userId, pending.sourceId, "re_extract")).toEqual({
+        ok: true,
+      });
+      queue.take();
+
+      const named = await captureText(library, userId, {
+        text: "Grandma's advice",
+        source: { kind: "person", name: "Grandma" },
+        idempotencyKey: randomUUID(),
+      });
+      const namedSourceId =
+        (named.ok && named.discoveryId
+          ? (await getDiscovery(deps, userId, named.discoveryId))?.source?.id
+          : undefined) ?? "";
+      expect(await requestExtraction(deps, userId, namedSourceId, "re_extract")).toEqual({
+        ok: false,
+        reason: "not_found",
+      });
+
+      const sourceId = await extracted(userId, 1);
+      await updateSettings(database.db, userId, { aiEnabled: false, preferredLanguage: "en" });
+      expect(await requestExtraction(deps, userId, sourceId, "find_more")).toEqual({
+        ok: false,
+        reason: "ai_off",
+      });
+      expect(queue.sent).toEqual([]);
+    });
+
+    it("keeps each user's Sources to themselves", async () => {
+      const alice = await createTestUser(database.db);
+      const bob = await createTestUser(database.db);
+      const sourceId = await extracted(alice, 1);
+      expect(await requestExtraction(deps, bob, sourceId, "find_more")).toEqual({
+        ok: false,
+        reason: "not_found",
+      });
+      expect(queue.sent).toEqual([]);
+    });
   });
 });
