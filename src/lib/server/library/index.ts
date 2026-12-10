@@ -27,6 +27,7 @@ import {
 export * from "./categories-and-tags";
 export * from "./sources";
 export * from "./url-capture";
+export * from "./search";
 
 export type LibraryDependencies = {
   db: Database;
