@@ -8,7 +8,9 @@ import { lookup as dnsLookup, type LookupAddress } from "node:dns";
 import { isIP } from "node:net";
 import { Readability } from "@mozilla/readability";
 import { parseHTML } from "linkedom";
+import { extractText, getDocumentProxy, getMeta } from "unpdf";
 import { Agent, fetch as undiciFetch, type Dispatcher } from "undici";
+import { log } from "../log";
 import { isPublicAddress } from "./addresses";
 
 export { isPublicAddress } from "./addresses";
@@ -23,6 +25,8 @@ export type FetchFailure =
   | "content_timeout";
 
 export type FetchedContent = {
+  /** What was read: a web page or a PDF. */
+  kind: "article" | "pdf";
   /** The page's title, when it has one. */
   title: string | null;
   /** Readable text, paragraphs separated by blank lines. */
@@ -34,11 +38,27 @@ export type FetchedContent = {
 export type FetchResult =
   { ok: true; content: FetchedContent } | { ok: false; reason: FetchFailure };
 
-export type ContentFetcher = { fetch(url: string): Promise<FetchResult> };
+/** A YouTube video's title and channel, from its oEmbed data (P5). */
+export type VideoInfoResult =
+  { ok: true; title: string; channel: string | null } | { ok: false; reason: FetchFailure };
+
+export type ContentFetcher = {
+  fetch(url: string): Promise<FetchResult>;
+  /**
+   * The title and channel of a YouTube video, from YouTube's official oEmbed
+   * endpoint. Captions and the video page are never fetched (P5).
+   */
+  videoInfo(watchUrl: string): Promise<VideoInfoResult>;
+};
 
 export const FETCH_LIMITS = {
   maxBytes: 5 * 1024 * 1024,
-  timeoutMs: 15_000,
+  /** PDFs are often larger than pages. */
+  pdfMaxBytes: 20 * 1024 * 1024,
+  /** Pages read from a PDF; a longer one is cut (and later capped at 60,000 tokens anyway). */
+  maxPdfPages: 500,
+  /** For the whole fetch, redirects and body included: PDFs of a few MB on a slow host need it. */
+  timeoutMs: 30_000,
   maxRedirects: 5,
   /** Less readable text than this means the page has nothing to extract (a login wall, an app shell). */
   minTextLength: 200,
@@ -118,6 +138,8 @@ export function createHttpFetcher(
     limits?: Partial<typeof FETCH_LIMITS>;
     /** Extra ports to allow besides the default ones; for tests against a local server. */
     extraPorts?: number[];
+    /** YouTube's oEmbed endpoint; tests point it at a local server. */
+    oembedEndpoint?: string;
   } = {}
 ): ContentFetcher {
   const resolve = options.resolve ?? systemResolve;
@@ -152,16 +174,17 @@ export function createHttpFetcher(
     },
   });
 
-  async function readBody(
+  /** The whole body, or null once it passes `max` bytes. */
+  async function readBytes(
     body: AsyncIterable<Uint8Array> | null,
-    contentType: string
-  ): Promise<string | null> {
-    if (!body) return "";
+    max: number
+  ): Promise<Uint8Array | null> {
+    if (!body) return new Uint8Array();
     const chunks: Uint8Array[] = [];
     let size = 0;
     for await (const chunk of body) {
       size += chunk.byteLength;
-      if (size > limits.maxBytes) return null;
+      if (size > max) return null;
       chunks.push(chunk);
     }
     const bytes = new Uint8Array(size);
@@ -170,7 +193,37 @@ export function createHttpFetcher(
       bytes.set(chunk, offset);
       offset += chunk.byteLength;
     }
-    return new TextDecoder(charsetOf(contentType)).decode(bytes);
+    return bytes;
+  }
+
+  /** A PDF's text, page by page, and its own title or else its file name. */
+  async function readPdf(
+    bytes: Uint8Array,
+    url: URL
+  ): Promise<{ title: string | null; text: string } | null> {
+    try {
+      const pdf = await getDocumentProxy(bytes);
+      const pages = Math.min(pdf.numPages, limits.maxPdfPages);
+      const { text } = await extractText(pdf, { mergePages: false });
+      const meta = await getMeta(pdf).catch(() => null);
+      const info = meta?.info as { Title?: unknown } | undefined;
+      const metaTitle = typeof info?.Title === "string" ? info.Title.trim() : "";
+      const fileName = decodeURIComponent(url.pathname.split("/").at(-1) ?? "").replace(
+        /\.pdf$/i,
+        ""
+      );
+      const body = text
+        .slice(0, pages)
+        .map((page) => page.replace(/[ \t]+/g, " ").trim())
+        .filter(Boolean)
+        .join("\n\n");
+      return {
+        title: metaTitle !== "" ? metaTitle : fileName !== "" ? fileName : null,
+        text: body,
+      };
+    } catch {
+      return null; // Not a readable PDF.
+    }
   }
 
   function causeOf(error: unknown): unknown {
@@ -235,21 +288,34 @@ export function createHttpFetcher(
       }
 
       const contentType = response.headers.get("content-type") ?? "";
-      if (!/^(text\/html|application\/xhtml\+xml)\b/i.test(contentType)) {
+      const isHtml = /^(text\/html|application\/xhtml\+xml)\b/i.test(contentType);
+      const isPdf =
+        /^application\/pdf\b/i.test(contentType) ||
+        (/^(application\/octet-stream|binary\/octet-stream)\b/i.test(contentType) &&
+          /\.pdf$/i.test(url.pathname));
+      if (!isHtml && !isPdf) {
         await response.body?.cancel();
         return { ok: false, reason: "content_unsupported" };
       }
+      const max = isPdf ? limits.pdfMaxBytes : limits.maxBytes;
       const declared = Number(response.headers.get("content-length") ?? "0");
-      if (declared > limits.maxBytes) {
+      if (declared > max) {
         await response.body?.cancel();
         return { ok: false, reason: "content_too_large" };
       }
-      const html = await readBody(response.body, contentType);
-      if (html === null) return { ok: false, reason: "content_too_large" };
+      const bytes = await readBytes(response.body, max);
+      if (bytes === null) return { ok: false, reason: "content_too_large" };
 
-      const { title, text } = readableText(html);
+      if (isPdf) {
+        const pdf = await readPdf(bytes, url);
+        // A scanned PDF has pages but no text layer (OCR is out of scope).
+        if (!pdf || pdf.text.length < limits.minTextLength)
+          return { ok: false, reason: "content_no_text" };
+        return { ok: true, content: { kind: "pdf", ...pdf, finalUrl: url.href } };
+      }
+      const { title, text } = readableText(new TextDecoder(charsetOf(contentType)).decode(bytes));
       if (text.length < limits.minTextLength) return { ok: false, reason: "content_no_text" };
-      return { ok: true, content: { title, text, finalUrl: url.href } };
+      return { ok: true, content: { kind: "article", title, text, finalUrl: url.href } };
     }
     return { ok: false, reason: "content_unsupported" }; // Too many redirects.
   }
@@ -260,12 +326,46 @@ export function createHttpFetcher(
       try {
         return await attempt(start, signal);
       } catch (error) {
-        if (signal.aborted) return { ok: false, reason: "content_timeout" };
+        if (signal.aborted) {
+          log.warn("fetcher.deadline_reached", { timeoutMs: limits.timeoutMs });
+          return { ok: false, reason: "content_timeout" };
+        }
         const cause = causeOf(error);
         if (cause instanceof RefusedAddress) return { ok: false, reason: "content_unsupported" };
         const code = (cause as NodeJS.ErrnoException | null)?.code;
         if (code === "ENOTFOUND") return { ok: false, reason: "content_not_found" };
-        // Connection resets, DNS timeouts and the like may pass.
+        // Connection resets, DNS timeouts and the like may pass. Logged by kind, never the URL.
+        log.warn("fetcher.request_failed", {
+          category: cause instanceof Error ? cause.name : "unknown",
+          code: code ?? null,
+        });
+        return { ok: false, reason: "content_timeout" };
+      }
+    },
+
+    async videoInfo(watchUrl) {
+      const endpoint = new URL(options.oembedEndpoint ?? "https://www.youtube.com/oembed");
+      endpoint.searchParams.set("url", watchUrl);
+      endpoint.searchParams.set("format", "json");
+      const signal = AbortSignal.timeout(limits.timeoutMs);
+      try {
+        const response = await undiciFetch(endpoint, {
+          dispatcher: agent,
+          signal,
+          headers: { "User-Agent": "LifeLibrary/1.0", Accept: "application/json" },
+        });
+        // 404: no such video; 401/403: private, or embedding turned off.
+        if (response.status === 404 || response.status === 400)
+          return { ok: false, reason: "content_not_found" };
+        if (response.status === 401 || response.status === 403)
+          return { ok: false, reason: "content_blocked" };
+        if (!response.ok) return { ok: false, reason: "content_timeout" };
+        const body = (await response.json()) as { title?: unknown; author_name?: unknown };
+        const title = typeof body.title === "string" ? body.title.trim() : "";
+        if (!title) return { ok: false, reason: "content_not_found" };
+        const channel = typeof body.author_name === "string" ? body.author_name.trim() : "";
+        return { ok: true, title, channel: channel !== "" ? channel : null };
+      } catch {
         return { ok: false, reason: "content_timeout" };
       }
     },

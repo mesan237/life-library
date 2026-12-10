@@ -28,6 +28,7 @@ const messages: Record<CaptureFailure | UrlCaptureFailure, string> = {
   source_url_invalid: "The Source's web address doesn't look right. It should start with https://",
   source_url_required: "A URL Source needs its web address.",
   url_invalid: "That link doesn't look like a web address. It should start with https://",
+  transcript_too_long: "That transcript is too long. Keep it under 500,000 characters.",
 };
 
 export const load: PageServerLoad = async ({ locals, url }) => {
@@ -73,6 +74,7 @@ export const actions: Actions = {
       sourceName: formText(form, "sourceName"),
       sourceKind: formText(form, "sourceKind"),
       sourceUrl: formText(form, "sourceUrl"),
+      transcript: formText(form, "transcript"),
     };
 
     if (isSingleUrl(input.text)) {
@@ -81,10 +83,11 @@ export const actions: Actions = {
       const result = await captureUrl(library, user.id, {
         url: input.text,
         note: input.note,
+        transcript: formText(form, "transcript"),
         idempotencyKey: input.idempotencyKey,
       });
       if (!result.ok) return fail(400, { message: messages[result.reason], ...typed });
-      if (result.created) {
+      if (result.extracting) {
         await queueSourceExtraction(
           { db: library.db, clock, queue },
           user.id,
@@ -95,9 +98,10 @@ export const actions: Actions = {
           });
         });
       }
-      const query = result.duplicateOf
-        ? `?captured=${result.duplicateOf.capturedAt.toISOString()}`
-        : "?new";
+      const query =
+        result.duplicateOf && !result.extracting
+          ? `?captured=${result.duplicateOf.capturedAt.toISOString()}`
+          : "?new";
       redirect(303, `/sources/${result.sourceId}${query}`);
     }
 

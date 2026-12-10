@@ -129,7 +129,7 @@ Researched 2026-12-04. Every source in the "Sources" section was accessed on 202
 
 | Library | Language | Status | Notes |
 |---|---|---|---|
-| **unpdf** | JS (Node 24+, Bun, browser, Cloudflare Workers) | v2.2.3 (2026-11-26), MIT [S49] | Ships a serverless build of PDF.js. `extractText(pdf, { mergePages })` returns text per page. Its README says resource limits are your job: check `numPages` and race extraction against a timeout [S49]. |
+| **unpdf** | JS (Node 24+, Bun, browser, Cloudflare Workers) | v2.2.3 (2026-11-26), MIT [S49] | Ships a serverless build of PDF.js. `extractText(pdf, { mergePages })` returns text per page. Its README says resource limits are your job: check `numPages` and race extraction against a timeout [S49]. **Correction 2026-12-10:** unpdf 3.0.0 declares no engine requirement and was tested working on Node 22.20 (text, metadata title, and a PDF with no text layer). |
 | **pdfjs-dist (PDF.js)** | JS | v6.5.438, Apache-2.0 (npm) | Mozilla's engine; unpdf wraps it. |
 | **smalot/pdfparser** | Pure PHP | v2.14.0 (2026-11-27), LGPL-3.0. "**Limited maintenance** … no active feature development" [S50] | Has a configurable decode memory limit [S50]. |
 | **spatie/pdf-to-text** | PHP wrapper | v1.55.0, MIT; needs the poppler `pdftotext` binary (`poppler-utils`) [S51] | Robust; needs a server where you can install binaries (rules out pure Supabase Edge Functions). |

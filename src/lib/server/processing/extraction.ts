@@ -9,7 +9,9 @@ import { capContent, extractDiscoveries, MAX_DISCOVERIES, runTask } from "../ai"
 import type { Database } from "../db";
 import { extractionRuns, type RUN_KINDS, type STEP_STATUSES } from "../db/schema";
 import { createEvaluations } from "../evaluation";
+import { youtubeVideoId } from "../../youtube";
 import {
+  describeVideoSource,
   extractedTexts,
   getUrlCapture,
   nameSourceFromTitle,
@@ -71,6 +73,55 @@ export async function queueSourceExtraction(
   for (const run of runs) await queue.send(run.id, { kind: "extraction" });
 }
 
+type Content =
+  | {
+      ok: true;
+      kind: "article" | "pdf" | "youtube";
+      title: string | null;
+      text: string;
+      url: string;
+    }
+  | { ok: false; reason: WorkReason };
+
+/**
+ * What the run reads. A YouTube video: its title and channel from oEmbed, and
+ * the transcript the user pasted; without one there is nothing to read (P5:
+ * captions are never fetched). Anything else: the page or PDF itself.
+ */
+async function readContent(
+  deps: ProcessingDependencies,
+  userId: string,
+  sourceId: string,
+  capture: { url: string; transcript: string | null }
+): Promise<Content> {
+  const { db } = deps;
+  const videoId = youtubeVideoId(capture.url);
+  if (videoId) {
+    const video = await deps.fetcher.videoInfo(capture.url);
+    if (!video.ok) return video;
+    await describeVideoSource({ db }, userId, sourceId, video);
+    if (!capture.transcript?.trim()) return { ok: false, reason: "content_unsupported" };
+    return {
+      ok: true,
+      kind: "youtube",
+      title: video.channel ? `${video.title} (${video.channel})` : video.title,
+      text: capture.transcript,
+      url: capture.url,
+    };
+  }
+  const fetched = await deps.fetcher.fetch(capture.url);
+  if (!fetched.ok) return fetched;
+  if (fetched.content.title)
+    await nameSourceFromTitle({ db }, userId, sourceId, fetched.content.title);
+  return {
+    ok: true,
+    kind: fetched.content.kind,
+    title: fetched.content.title,
+    text: fetched.content.text,
+    url: fetched.content.finalUrl,
+  };
+}
+
 /**
  * Runs one extraction run. Returns the delay before an automatic retry when
  * one was scheduled (a timeout, or a provider error).
@@ -114,20 +165,20 @@ export async function runExtraction(
   // With AI off nothing is extracted, so the page is not fetched either.
   if (!settings.aiEnabled) return fail("ai_off");
 
-  const fetched = await deps.fetcher.fetch(capture.url);
-  if (!fetched.ok) return fail(fetched.reason);
-  if (fetched.content.title)
-    await nameSourceFromTitle({ db }, userId, sourceId, fetched.content.title);
+  log.info("extraction.started", { kind: run.kind, retries: run.retries });
+  const content = await readContent(deps, userId, sourceId, capture);
+  if (!content.ok) return fail(content.reason);
+  log.info("extraction.content_read", { kind: content.kind, characters: content.text.length });
 
-  const { text, truncated } = capContent(fetched.content.text);
+  const { text, truncated } = capContent(content.text);
   const existing = run.kind === "find_more" ? await extractedTexts({ db }, userId, sourceId) : [];
   const result = await runTask(
     deps,
     extractDiscoveries,
     {
-      title: fetched.content.title,
-      url: fetched.content.finalUrl,
-      kind: "article",
+      title: content.title,
+      url: content.url,
+      kind: content.kind,
       content: text,
       truncated,
       existing,

@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { Clock } from "../clock";
 import type { Database } from "../db";
+import { youtubeVideoId, youtubeWatchUrl } from "../../youtube";
 import { captures, categories, claims, discoveries, sources } from "../db/schema";
 
 /** Query parameters that only track where a link was shared from. */
@@ -39,6 +40,9 @@ const TRACKING = new Set([
  * (utm_*, fbclid, gclid…) removed and the rest sorted. Null if not a web address.
  */
 export function normalizeUrl(input: string): string | null {
+  // Every form of a YouTube link (youtu.be, m., shorts, embed, with a timestamp…) is one video.
+  const videoId = youtubeVideoId(input);
+  if (videoId) return youtubeWatchUrl(videoId);
   let value = input.trim();
   if (/^www\./i.test(value)) value = `https://${value}`;
   if (!URL.canParse(value)) return null;
@@ -56,7 +60,11 @@ export function normalizeUrl(input: string): string | null {
   return url.href;
 }
 
-export type UrlCaptureFailure = "url_invalid" | "note_too_long" | "invalid_key";
+export type UrlCaptureFailure =
+  "url_invalid" | "note_too_long" | "transcript_too_long" | "invalid_key";
+
+/** Longest transcript kept; content is cut to 60,000 tokens for extraction anyway. */
+export const TRANSCRIPT_LENGTH = 500_000;
 
 export type UrlCaptureResult =
   | {
@@ -66,6 +74,8 @@ export type UrlCaptureResult =
       created: boolean;
       /** Set when the URL was captured before: when its Source was created. */
       duplicateOf: { capturedAt: Date } | null;
+      /** An extraction run was started (a new URL, or a transcript pasted for one captured before). */
+      extracting: boolean;
     }
   | { ok: false; reason: UrlCaptureFailure };
 
@@ -96,13 +106,22 @@ function isUniqueViolation(error: unknown): boolean {
 export async function captureUrl(
   { db, clock, onUrlCaptured }: Deps,
   userId: string,
-  input: { url: string; note?: string | undefined; idempotencyKey: string }
+  input: {
+    url: string;
+    note?: string | undefined;
+    /** A YouTube video's transcript, pasted by the user (P5). */
+    transcript?: string | undefined;
+    idempotencyKey: string;
+  }
 ): Promise<UrlCaptureResult> {
   const normalized = normalizeUrl(input.url);
   if (!normalized) return { ok: false, reason: "url_invalid" };
   if ((input.note?.length ?? 0) > NOTE_LENGTH) return { ok: false, reason: "note_too_long" };
   if (!/^[0-9a-f-]{36}$/i.test(input.idempotencyKey)) return { ok: false, reason: "invalid_key" };
+  if ((input.transcript?.length ?? 0) > TRANSCRIPT_LENGTH)
+    return { ok: false, reason: "transcript_too_long" };
   const note = input.note?.trim() ? input.note : undefined;
+  const transcript = input.transcript?.trim() ? input.transcript : undefined;
 
   const attempt = () =>
     db.transaction(async (tx): Promise<UrlCaptureResult> => {
@@ -115,6 +134,7 @@ export async function captureUrl(
           kind: "url",
           url: input.url,
           note,
+          transcript,
           idempotencyKey: input.idempotencyKey,
           createdAt: now,
         })
@@ -130,7 +150,13 @@ export async function captureUrl(
             and(eq(captures.userId, userId), eq(captures.idempotencyKey, input.idempotencyKey))
           );
         if (!replayed?.sourceId) return { ok: false, reason: "invalid_key" };
-        return { ok: true, sourceId: replayed.sourceId, created: false, duplicateOf: null };
+        return {
+          ok: true,
+          sourceId: replayed.sourceId,
+          created: false,
+          duplicateOf: null,
+          extracting: false,
+        };
       }
 
       const [existing] = await tx
@@ -139,11 +165,15 @@ export async function captureUrl(
         .where(and(eq(sources.userId, userId), eq(sources.normalizedUrl, normalized)));
       if (existing) {
         await tx.update(captures).set({ sourceId: existing.id }).where(eq(captures.id, capture.id));
+        // A transcript is new content the user asked us to read: it gets its own run.
+        if (transcript)
+          await onUrlCaptured?.(tx, { userId, captureId: capture.id, sourceId: existing.id });
         return {
           ok: true,
           sourceId: existing.id,
           created: false,
           duplicateOf: { capturedAt: existing.createdAt },
+          extracting: transcript !== undefined,
         };
       }
 
@@ -160,7 +190,7 @@ export async function captureUrl(
       });
       await tx.update(captures).set({ sourceId }).where(eq(captures.id, capture.id));
       await onUrlCaptured?.(tx, { userId, captureId: capture.id, sourceId });
-      return { ok: true, sourceId, created: true, duplicateOf: null };
+      return { ok: true, sourceId, created: true, duplicateOf: null, extracting: true };
     });
 
   try {
@@ -177,13 +207,30 @@ export async function getUrlCapture(
   { db }: { db: Database },
   userId: string,
   captureId: string
-): Promise<{ url: string; sourceId: string; sourceName: string } | null> {
+): Promise<{
+  url: string;
+  sourceId: string;
+  sourceName: string;
+  transcript: string | null;
+} | null> {
   const [row] = await db
-    .select({ url: sources.url, sourceId: sources.id, sourceName: sources.name })
+    .select({
+      url: sources.url,
+      sourceId: sources.id,
+      sourceName: sources.name,
+      transcript: captures.transcript,
+    })
     .from(captures)
     .innerJoin(sources, eq(captures.sourceId, sources.id))
     .where(and(eq(captures.userId, userId), eq(captures.id, captureId)));
-  return row?.url ? { url: row.url, sourceId: row.sourceId, sourceName: row.sourceName } : null;
+  return row?.url
+    ? {
+        url: row.url,
+        sourceId: row.sourceId,
+        sourceName: row.sourceName,
+        transcript: row.transcript,
+      }
+    : null;
 }
 
 /** Replaces a URL Source's placeholder name with the page title, unless the user renamed it. */
@@ -205,6 +252,21 @@ export async function nameSourceFromTitle(
         eq(sources.name, sql`${sources.url}`)
       )
     );
+}
+
+/** Records a YouTube video's channel on its Source, and its title as the name (unless renamed). */
+export async function describeVideoSource(
+  { db }: { db: Database },
+  userId: string,
+  sourceId: string,
+  video: { title: string; channel: string | null }
+): Promise<void> {
+  await nameSourceFromTitle({ db }, userId, sourceId, video.title);
+  if (video.channel)
+    await db
+      .update(sources)
+      .set({ author: video.channel.slice(0, 200) })
+      .where(and(eq(sources.userId, userId), eq(sources.id, sourceId)));
 }
 
 /** The text of the Discoveries already extracted from a Source, in extraction order ("find more"). */

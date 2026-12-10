@@ -16,6 +16,10 @@
     extraction?.status === "running" ||
       (extraction?.status === "pending" && extraction.reason !== "global_cap_reached")
   );
+  // A video saved without its transcript: pasting it is the way forward (UX spec §4).
+  let needsTranscript = $derived(
+    data.isVideo && extraction?.status === "skipped" && extraction.reason === "content_unsupported"
+  );
   // A reason the content could not be read: adding a Discovery by hand is the way forward.
   let unreadable = $derived(
     extraction?.status === "skipped" && (extraction.reason ?? "").startsWith("content_")
@@ -69,7 +73,10 @@
     </p>
   {/if}
   <h1 class="name">{source.name}</h1>
-  <p class="hint">{SOURCE_KIND_LABELS[source.kind]}</p>
+  <p class="hint">
+    {data.isVideo ? "YouTube video" : SOURCE_KIND_LABELS[source.kind]}{#if source.author}
+      · by {source.author}{/if}
+  </p>
   {#if source.url}
     <p class="url">
       <a href={source.url} target="_blank" rel="noopener noreferrer external">{source.url}</a>
@@ -104,7 +111,27 @@
         <StatusIcon status={extraction.status} />
         {STATUS_LABELS[extraction.status]}
       </p>
-      {#if extraction.reason}<p class="hint">{reasonMessage(extraction.reason)}</p>{/if}
+      {#if needsTranscript}
+        <p class="hint">Paste the transcript to get Discoveries from this video.</p>
+        <form method="POST" action="?/transcript" class="transcript">
+          {#if form?.transcriptMessage}
+            <p class="error" role="alert">{form.transcriptMessage}</p>
+          {/if}
+          <input type="hidden" name="idempotencyKey" value={data.idempotencyKey} />
+          <label for="transcript">Transcript</label>
+          <textarea
+            id="transcript"
+            name="transcript"
+            rows="6"
+            maxlength="500000"
+            required
+            aria-describedby="transcript-hint"></textarea>
+          <p id="transcript-hint" class="hint">
+            On YouTube: ⋯ › Show transcript, then copy it here.
+          </p>
+          <p><button type="submit">Get Discoveries</button></p>
+        </form>
+      {:else if extraction.reason}<p class="hint">{reasonMessage(extraction.reason)}</p>{/if}
       {#if unreadable}
         <p>
           You can still add what you learned by hand.

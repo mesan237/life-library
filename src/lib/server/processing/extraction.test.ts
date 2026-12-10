@@ -11,6 +11,7 @@ import {
   normalizeUrl,
   type LibraryDependencies,
 } from "../library";
+import { youtubeVideoId } from "../../youtube";
 import { createFakeClock, type FakeClock } from "../testing/fake-clock";
 import { createFakeFetcher, type FakeFetcher } from "../testing/fake-fetcher";
 import { createFakeModel, type FakeModel } from "../testing/fake-model";
@@ -61,6 +62,31 @@ describe("URL normalisation", () => {
   });
 });
 
+describe("YouTube links", () => {
+  it.each([
+    "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    "https://youtube.com/watch?v=dQw4w9WgXcQ&t=42s&si=abc",
+    "https://m.youtube.com/watch?v=dQw4w9WgXcQ",
+    "https://youtu.be/dQw4w9WgXcQ?si=share",
+    "youtu.be/dQw4w9WgXcQ",
+    "https://www.youtube.com/shorts/dQw4w9WgXcQ",
+    "https://www.youtube.com/embed/dQw4w9WgXcQ",
+    "https://music.youtube.com/watch?v=dQw4w9WgXcQ",
+  ])("recognises %s and normalises it to one form", (url) => {
+    expect(youtubeVideoId(url)).toBe("dQw4w9WgXcQ");
+    expect(normalizeUrl(url)).toBe("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+  });
+
+  it.each([
+    "https://www.youtube.com/@RickAstleyYT",
+    "https://www.youtube.com/watch?v=short",
+    "https://notyoutube.com/watch?v=dQw4w9WgXcQ",
+    "https://example.com/youtu.be/dQw4w9WgXcQ",
+  ])("does not mistake %s for a video", (url) => {
+    expect(youtubeVideoId(url)).toBeNull();
+  });
+});
+
 describe("URL Capture and extraction runs", () => {
   let database: TestDatabase;
   let clock: FakeClock;
@@ -107,11 +133,21 @@ describe("URL Capture and extraction runs", () => {
   });
 
   /** Captures a URL and returns its Source id and queued extraction run id. */
-  async function capture(userId: string, url = "https://example.com/sleep", note?: string) {
+  async function capture(
+    userId: string,
+    url = "https://example.com/sleep",
+    note?: string,
+    transcript?: string
+  ) {
     clock.advance(60_000);
-    const result = await captureUrl(library, userId, { url, note, idempotencyKey: randomUUID() });
+    const result = await captureUrl(library, userId, {
+      url,
+      note,
+      transcript,
+      idempotencyKey: randomUUID(),
+    });
     if (!result.ok) throw new Error(`capture failed: ${result.reason}`);
-    if (result.created) await queueSourceExtraction(deps, userId, result.sourceId);
+    if (result.extracting) await queueSourceExtraction(deps, userId, result.sourceId);
     const runId = queue.take().find((job) => job.kind === "extraction")?.stepId ?? "";
     return { ...result, runId };
   }
@@ -361,5 +397,98 @@ describe("URL Capture and extraction runs", () => {
     });
     const bob = await createTestUser(database.db);
     expect(await retryExtraction(deps, bob, sourceId)).toBe(false);
+  });
+
+  describe("YouTube videos", () => {
+    const VIDEO = { title: "How sleep works", channel: "Science Channel" };
+    const TRANSCRIPT = "Today we look at why a cool room helps you sleep. ".repeat(30);
+
+    it("saves the title and channel, and without a transcript skips with content_unsupported", async () => {
+      const userId = await createTestUser(database.db);
+      const { sourceId, runId } = await capture(userId, "https://youtu.be/dQw4w9WgXcQ?si=x");
+      fetcher.scriptVideo(VIDEO);
+      await runExtraction(deps, runId);
+
+      // Only oEmbed is asked: never the video page or its captions.
+      expect(fetcher.urls).toEqual(["https://www.youtube.com/watch?v=dQw4w9WgXcQ"]);
+      expect(model.requests).toEqual([]);
+      expect(await getSource(deps, userId, sourceId)).toMatchObject({
+        name: "How sleep works",
+        author: "Science Channel",
+        url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      });
+      expect(await getExtraction(deps, userId, sourceId)).toMatchObject({
+        status: "skipped",
+        reason: "content_unsupported",
+      });
+    });
+
+    it("extracts from a pasted transcript", async () => {
+      const userId = await createTestUser(database.db);
+      const { sourceId, runId } = await capture(
+        userId,
+        "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        undefined,
+        TRANSCRIPT
+      );
+      fetcher.scriptVideo(VIDEO);
+      model.script("extract_discoveries", {
+        output: { language: "en", discoveries: [discovery(1)] },
+      });
+      await runExtraction(deps, runId);
+
+      const request = model.requests[0];
+      expect(request?.system).toContain("video transcript");
+      expect(request?.prompt).toContain("Today we look at why a cool room helps you sleep.");
+      expect(request?.prompt).toContain("How sleep works (Science Channel)");
+      expect(await getExtraction(deps, userId, sourceId)).toMatchObject({
+        status: "completed",
+        discoveryCount: 1,
+      });
+    });
+
+    it("starts a new run when a transcript is pasted for a video captured before", async () => {
+      const userId = await createTestUser(database.db);
+      const first = await capture(userId, "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+      fetcher.scriptVideo(VIDEO);
+      await runExtraction(deps, first.runId);
+
+      const again = await capture(userId, "https://youtu.be/dQw4w9WgXcQ", undefined, TRANSCRIPT);
+      expect(again).toMatchObject({ sourceId: first.sourceId, extracting: true });
+      expect(again.duplicateOf).not.toBeNull();
+      expect(again.runId).not.toBe(first.runId);
+      fetcher.scriptVideo(VIDEO);
+      model.script("extract_discoveries", {
+        output: { language: "en", discoveries: [discovery(1), discovery(2)] },
+      });
+      await runExtraction(deps, again.runId);
+      expect(await getExtraction(deps, userId, first.sourceId)).toMatchObject({
+        status: "completed",
+        discoveryCount: 2,
+      });
+    });
+
+    it("refuses a transcript that is far too long", async () => {
+      const userId = await createTestUser(database.db);
+      expect(
+        await captureUrl(library, userId, {
+          url: "https://youtu.be/dQw4w9WgXcQ",
+          transcript: "x".repeat(500_001),
+          idempotencyKey: randomUUID(),
+        })
+      ).toEqual({ ok: false, reason: "transcript_too_long" });
+    });
+  });
+
+  it("extracts from a PDF like an article, telling the model it is a PDF", async () => {
+    const userId = await createTestUser(database.db);
+    const { sourceId, runId } = await capture(userId, "https://example.org/report.pdf");
+    fetcher.script({ kind: "pdf", title: "Sleep report 2026", text: PAGE.text });
+    model.script("extract_discoveries", {
+      output: { language: "en", discoveries: [discovery(1)] },
+    });
+    await runExtraction(deps, runId);
+    expect(model.requests[0]?.system).toContain("PDF document");
+    expect((await getSource(deps, userId, sourceId))?.name).toBe("Sleep report 2026");
   });
 });
