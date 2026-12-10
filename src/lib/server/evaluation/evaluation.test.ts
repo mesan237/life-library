@@ -14,6 +14,7 @@ import {
 } from "../processing";
 import { createFakeClock, type FakeClock } from "../testing/fake-clock";
 import { createFakeModel, type FakeModel } from "../testing/fake-model";
+import { createFakeFetcher } from "../testing/fake-fetcher";
 import { createFakeQueue, type FakeQueue } from "../testing/fake-queue";
 import { candidate, createFakeSearch, type FakeSearch } from "../testing/fake-search";
 import { createTestDatabase, type TestDatabase } from "../testing/test-db";
@@ -60,6 +61,7 @@ describe("evaluation", () => {
       limits: { userMonthlyBudgetUsd: 1, globalMonthlyCapUsd: 8 },
       queue,
       search,
+      fetcher: createFakeFetcher(),
     };
     library = {
       db: database.db,

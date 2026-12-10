@@ -32,6 +32,8 @@ import {
   saveSummary,
   type Discovery,
 } from "../library";
+import type { ContentFetcher } from "../fetcher";
+import { sweepExtractions } from "./extraction";
 import { log } from "../log";
 import {
   createEvaluations,
@@ -55,19 +57,20 @@ export { RETRY_DELAYS_SECONDS };
 export { runEvaluation };
 
 /**
- * Sends "run this step" or "run this Evaluation" jobs. Production: pg-boss
- * (./queue.ts). Tests: a list.
+ * Sends "run this step", "run this Evaluation" or "run this extraction run"
+ * jobs. Production: pg-boss (./queue.ts). Tests: a list.
  */
 export type ProcessingQueue = {
   send(
     id: string,
-    options?: { delaySeconds?: number; kind?: "step" | "evaluation" }
+    options?: { delaySeconds?: number; kind?: "step" | "evaluation" | "extraction" }
   ): Promise<void>;
 };
 
 export type ProcessingDependencies = GatewayDependencies & {
   queue: ProcessingQueue;
   search: EvidenceSearch;
+  fetcher: ContentFetcher;
 };
 
 /** What a step produced: a result to save with the step's completion, or a reason it did not. */
@@ -162,7 +165,9 @@ const STEPS: Record<
 export async function createSteps(
   db: Database,
   { userId, discoveryId }: { userId: string; discoveryId: string },
-  now: Date
+  now: Date,
+  /** For Discoveries from an extraction run, whose Claims came with them (M1 spec, step 1). */
+  { claimsDone = false }: { claimsDone?: boolean } = {}
 ): Promise<void> {
   await db.insert(processingSteps).values(
     STEP_KINDS.map((kind) => ({
@@ -170,6 +175,7 @@ export async function createSteps(
       userId,
       discoveryId,
       kind,
+      ...(kind === "claims" && claimsDone ? { status: "completed" as const } : {}),
       nextAttemptAt: now,
       createdAt: now,
       updatedAt: now,
@@ -415,13 +421,15 @@ export async function sweep({
   for (const step of due) await queue.send(step.id);
   const evaluationIds = await sweepEvaluations({ db, clock });
   for (const id of evaluationIds) await queue.send(id, { kind: "evaluation" });
+  const runIds = await sweepExtractions({ db, clock });
+  for (const id of runIds) await queue.send(id, { kind: "extraction" });
   if (due.length + evaluationIds.length > 0)
     log.info("processing.sweep_queued", {
       recovered: recovered.length,
       lost: lost.length,
       evaluations: evaluationIds.length,
     });
-  return due.length + evaluationIds.length;
+  return due.length + evaluationIds.length + runIds.length;
 }
 
 /**
@@ -461,3 +469,14 @@ export async function evaluateAgain(
   await queue.send(requested.evaluationId, { kind: "evaluation" });
   return { ok: true };
 }
+
+export {
+  createExtractionRun,
+  getExtraction,
+  queueSourceExtraction,
+  retryExtraction,
+  runExtraction,
+  sweepExtractions,
+  type Extraction,
+  type RunKind,
+} from "./extraction";

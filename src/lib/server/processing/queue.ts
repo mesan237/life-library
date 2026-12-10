@@ -3,14 +3,15 @@ import type { PgBoss } from "pg-boss";
 import { log } from "../log";
 import {
   runEvaluation,
+  runExtraction,
   runStep,
   sweep,
   type ProcessingDependencies,
   type ProcessingQueue,
 } from "./index";
 
-/** A job runs one processing step or one Evaluation. */
-type Job = { stepId: string } | { evaluationId: string };
+/** A job runs one processing step, one Evaluation or one extraction run. */
+type Job = { stepId: string } | { evaluationId: string } | { runId: string };
 
 const STEP_QUEUE = "processing-step";
 const SWEEP_QUEUE = "processing-sweep";
@@ -25,25 +26,38 @@ export function bossQueue(boss: PgBoss): ProcessingQueue {
   return {
     async send(id, options) {
       const delay = options?.delaySeconds ?? 0;
-      const data: Job = options?.kind === "evaluation" ? { evaluationId: id } : { stepId: id };
+      const data: Job =
+        options?.kind === "evaluation"
+          ? { evaluationId: id }
+          : options?.kind === "extraction"
+            ? { runId: id }
+            : { stepId: id };
       await boss.send(STEP_QUEUE, data, delay > 0 ? { startAfter: delay } : {});
     },
   };
 }
 
 /**
- * Registers the job handlers: one job runs one step, and a sweep every two
- * minutes re-queues steps whose job was lost. Steps record their own failures,
- * so a handler only throws on an unexpected error (a bug or a database outage).
+ * Registers the job handlers: one job runs one step, Evaluation or extraction
+ * run, and a sweep every two minutes re-queues work whose job was lost. Work
+ * records its own failures, so a handler only throws on an unexpected error
+ * (a bug or a database outage).
  */
 export async function registerProcessingWorker(
   boss: PgBoss,
   deps: ProcessingDependencies
 ): Promise<void> {
   await createProcessingQueues(boss);
-  // Up to 4 steps at once: each mostly waits on the model provider.
+  // Up to 4 jobs at once: each mostly waits on the model provider or a website.
   await boss.work<Job>(STEP_QUEUE, { batchSize: 1, localConcurrency: 4 }, async ([job]) => {
     if (!job) return;
+    if ("runId" in job.data) {
+      const id = job.data.runId;
+      const retry = await runExtraction(deps, id);
+      if (retry)
+        await deps.queue.send(id, { delaySeconds: retry.retryInSeconds, kind: "extraction" });
+      return;
+    }
     if ("evaluationId" in job.data) {
       const id = job.data.evaluationId;
       const retry = await runEvaluation(deps, id);

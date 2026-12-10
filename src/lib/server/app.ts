@@ -21,9 +21,10 @@ import { createModelProvider, parseAiLimits, parseModelConfig, type AiLimits } f
 import { systemClock, type Clock } from "./clock";
 import { connectDatabase, type Database } from "./db";
 import { createEvidenceSearch } from "./evaluation";
+import { createHttpFetcher } from "./fetcher";
 import type { LibraryDependencies } from "./library";
 import { log } from "./log";
-import { createSteps, type ProcessingQueue } from "./processing";
+import { createExtractionRun, createSteps, type ProcessingQueue } from "./processing";
 import { bossQueue, createProcessingQueues, registerProcessingWorker } from "./processing/queue";
 
 type App = {
@@ -68,7 +69,17 @@ async function startQueue(
       openAlexApiKey: OPENALEX_API_KEY,
       ncbiApiKey: NCBI_API_KEY,
     });
-    await registerProcessingWorker(boss, { db, clock, queue, provider, models, limits, search });
+    const fetcher = createHttpFetcher();
+    await registerProcessingWorker(boss, {
+      db,
+      clock,
+      queue,
+      provider,
+      models,
+      limits,
+      search,
+      fetcher,
+    });
   } else {
     await createProcessingQueues(boss);
   }
@@ -94,6 +105,9 @@ export function getApp(): Promise<App> {
       db,
       clock,
       onDiscoveryCreated: (tx, created) => createSteps(tx, created, clock.now()),
+      onUrlCaptured: async (tx, created) => {
+        await createExtractionRun(tx, created, clock.now());
+      },
     };
     return { db, auth, clock, queue, limits, library };
   })();

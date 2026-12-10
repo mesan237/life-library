@@ -26,6 +26,7 @@ import {
 
 export * from "./categories-and-tags";
 export * from "./sources";
+export * from "./url-capture";
 
 export type LibraryDependencies = {
   db: Database;
@@ -37,6 +38,13 @@ export type LibraryDependencies = {
    */
   onDiscoveryCreated?:
     ((tx: Database, created: { userId: string; discoveryId: string }) => Promise<void>) | undefined;
+  /** Called inside the transaction that creates a URL Capture and its Source (its extraction run). */
+  onUrlCaptured?:
+    | ((
+        tx: Database,
+        created: { userId: string; captureId: string; sourceId: string }
+      ) => Promise<void>)
+    | undefined;
 };
 
 export const LIMITS = {

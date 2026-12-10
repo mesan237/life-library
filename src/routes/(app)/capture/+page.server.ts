@@ -3,18 +3,20 @@ import { randomUUID } from "node:crypto";
 import { getApp, requireUser } from "#lib/server/app.ts";
 import {
   captureText,
+  captureUrl,
   getSource,
   isSingleUrl,
   listSources,
   SOURCE_LIMITS,
   type CaptureFailure,
+  type UrlCaptureFailure,
 } from "#lib/server/library/index.ts";
 import { log } from "#lib/server/log.ts";
-import { queueDiscovery } from "#lib/server/processing/index.ts";
+import { queueDiscovery, queueSourceExtraction } from "#lib/server/processing/index.ts";
 import { fail, redirect } from "@sveltejs/kit";
 import type { Actions, PageServerLoad } from "./$types";
 
-const messages: Record<CaptureFailure | "url_not_yet", string> = {
+const messages: Record<CaptureFailure | UrlCaptureFailure, string> = {
   text_empty: "Write something to capture.",
   text_too_long: "That's too long. Keep it under 10,000 characters.",
   note_too_long: "The Note is too long. Keep it under 10,000 characters.",
@@ -25,9 +27,7 @@ const messages: Record<CaptureFailure | "url_not_yet", string> = {
   source_name_too_long: `Keep the Source name under ${String(SOURCE_LIMITS.nameLength)} characters.`,
   source_url_invalid: "The Source's web address doesn't look right. It should start with https://",
   source_url_required: "A URL Source needs its web address.",
-  // Until ticket 15 (URL Capture) lands.
-  url_not_yet:
-    "Capturing links arrives in a later update. For now, write what you learned from it.",
+  url_invalid: "That link doesn't look like a web address. It should start with https://",
 };
 
 export const load: PageServerLoad = async ({ locals, url }) => {
@@ -76,7 +76,29 @@ export const actions: Actions = {
     };
 
     if (isSingleUrl(input.text)) {
-      return fail(400, { message: messages.url_not_yet, ...typed });
+      // A link: saved as a Source whose content is extracted (Source fields are for typed text).
+      const { library, clock, queue } = await getApp();
+      const result = await captureUrl(library, user.id, {
+        url: input.text,
+        note: input.note,
+        idempotencyKey: input.idempotencyKey,
+      });
+      if (!result.ok) return fail(400, { message: messages[result.reason], ...typed });
+      if (result.created) {
+        await queueSourceExtraction(
+          { db: library.db, clock, queue },
+          user.id,
+          result.sourceId
+        ).catch((error: unknown) => {
+          log.error("capture.queue_failed", {
+            category: error instanceof Error ? error.name : "unknown",
+          });
+        });
+      }
+      const query = result.duplicateOf
+        ? `?captured=${result.duplicateOf.capturedAt.toISOString()}`
+        : "?new";
+      redirect(303, `/sources/${result.sourceId}${query}`);
     }
 
     const { library, clock, queue } = await getApp();
