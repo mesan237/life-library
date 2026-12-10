@@ -10,7 +10,9 @@ import {
 import {
   getExtraction,
   queueSourceExtraction,
+  requestExtraction,
   retryExtraction,
+  type RequestExtractionFailure,
 } from "#lib/server/processing/index.ts";
 import { captureUrl } from "#lib/server/library/index.ts";
 import { youtubeVideoId } from "#lib/youtube.ts";
@@ -40,6 +42,7 @@ export const load: PageServerLoad = async ({ locals, params, url, depends }) => 
     editing: url.searchParams.has("edit"),
     extraction: await getExtraction({ db }, user.id, source.id),
     isVideo: source.url !== null && youtubeVideoId(source.url) !== null,
+    confirmReextract: url.searchParams.has("reextract"),
     // One key per form shown: a transcript sent twice is stored once.
     idempotencyKey: randomUUID(),
     // Set when the user captured this URL again (UX spec §3.3): when it was first captured.
@@ -51,7 +54,25 @@ export const load: PageServerLoad = async ({ locals, params, url, depends }) => 
   };
 };
 
+const extractionMessages: Record<RequestExtractionFailure, string> = {
+  not_found: "This Source has no link to read.",
+  ai_off: "AI is turned off. Turn it on in Settings first.",
+  in_progress: "This Source is already being read.",
+  nothing_extracted_yet: "Find more works once a first extraction has finished.",
+};
+
+/** "Find more" and "Re-extract" (stories 25, 27; UX spec §3.8). */
+async function extract(locals: App.Locals, sourceId: string, kind: "find_more" | "re_extract") {
+  const user = requireUser(locals);
+  const { db, clock, queue } = await getApp();
+  const result = await requestExtraction({ db, clock, queue }, user.id, sourceId, kind);
+  if (!result.ok) return fail(400, { extractionMessage: extractionMessages[result.reason] });
+  redirect(303, `/sources/${sourceId}`);
+}
+
 export const actions: Actions = {
+  findMore: ({ locals, params }) => extract(locals, params.id, "find_more"),
+  reextract: ({ locals, params }) => extract(locals, params.id, "re_extract"),
   /** "Paste transcript" (UX spec §4): a new Capture of the video with its transcript, and a new run. */
   transcript: async ({ locals, params, request }) => {
     const user = requireUser(locals);

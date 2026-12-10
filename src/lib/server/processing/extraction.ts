@@ -14,6 +14,7 @@ import {
   describeVideoSource,
   extractedTexts,
   getUrlCapture,
+  latestUrlCaptureOf,
   nameSourceFromTitle,
   saveExtractedDiscoveries,
 } from "../library";
@@ -171,7 +172,10 @@ export async function runExtraction(
   log.info("extraction.content_read", { kind: content.kind, characters: content.text.length });
 
   const { text, truncated } = capContent(content.text);
-  const existing = run.kind === "find_more" ? await extractedTexts({ db }, userId, sourceId) : [];
+  // Discoveries this Source already has: "find more" asks the model to skip them, and
+  // every later run drops word-for-word repeats, so nothing is duplicated.
+  const already = run.kind === "first" ? [] : await extractedTexts({ db }, userId, sourceId);
+  const existing = run.kind === "find_more" ? already : [];
   const result = await runTask(
     deps,
     extractDiscoveries,
@@ -188,7 +192,7 @@ export async function runExtraction(
   if (!result.ok) return fail(result.reason);
 
   // "Find more" drops anything it already had, word for word (AI spec §3.1 checks).
-  const known = new Set(existing);
+  const known = new Set(already);
   const found = result.value.discoveries
     .filter((discovery) => !known.has(discovery.text))
     .slice(0, MAX_DISCOVERIES);
@@ -233,6 +237,8 @@ export type Extraction = {
   truncated: boolean;
   discoveryCount: number | null;
   createdAt: Date;
+  /** Some run of this Source completed: "find more" is possible. */
+  anyCompleted: boolean;
 };
 
 /** The latest extraction run of one of the user's Sources; null if it never had one. */
@@ -241,12 +247,12 @@ export async function getExtraction(
   userId: string,
   sourceId: string
 ): Promise<Extraction | null> {
-  const [run] = await db
+  const runs = await db
     .select()
     .from(extractionRuns)
     .where(and(eq(extractionRuns.userId, userId), eq(extractionRuns.sourceId, sourceId)))
-    .orderBy(desc(extractionRuns.createdAt), desc(extractionRuns.id))
-    .limit(1);
+    .orderBy(desc(extractionRuns.createdAt), desc(extractionRuns.id));
+  const run = runs[0];
   if (!run) return null;
   const shown =
     run.status === "failed" ||
@@ -259,6 +265,7 @@ export async function getExtraction(
     truncated: run.truncated,
     discoveryCount: run.discoveryCount,
     createdAt: run.createdAt,
+    anyCompleted: runs.some((each) => each.status === "completed"),
   };
 }
 
@@ -314,4 +321,38 @@ export async function retryExtraction(
     .where(eq(extractionRuns.id, latest.id));
   await queue.send(latest.id, { kind: "extraction" });
   return true;
+}
+
+export type RequestExtractionFailure =
+  "not_found" | "ai_off" | "in_progress" | "nothing_extracted_yet";
+
+/**
+ * "Find more" or "Re-extract" on one of the user's Sources (stories 25, 27):
+ * adds an extraction run, which uses quota like any run, and queues it.
+ * Existing Discoveries are always kept. Refused while a run is waiting or
+ * running, when AI is off, and (for "find more") until a run has completed.
+ */
+export async function requestExtraction(
+  { db, clock, queue }: Pick<ProcessingDependencies, "db" | "clock" | "queue">,
+  userId: string,
+  sourceId: string,
+  kind: "find_more" | "re_extract"
+): Promise<{ ok: true } | { ok: false; reason: RequestExtractionFailure }> {
+  const [captureId, settings, runs] = await Promise.all([
+    latestUrlCaptureOf({ db }, userId, sourceId),
+    getSettings(db, userId),
+    db
+      .select({ status: extractionRuns.status })
+      .from(extractionRuns)
+      .where(and(eq(extractionRuns.userId, userId), eq(extractionRuns.sourceId, sourceId))),
+  ]);
+  if (!captureId || !settings) return { ok: false, reason: "not_found" };
+  if (!settings.aiEnabled) return { ok: false, reason: "ai_off" };
+  if (runs.some((run) => run.status === "pending" || run.status === "running"))
+    return { ok: false, reason: "in_progress" };
+  if (kind === "find_more" && !runs.some((run) => run.status === "completed"))
+    return { ok: false, reason: "nothing_extracted_yet" };
+  const runId = await createExtractionRun(db, { userId, captureId, sourceId }, clock.now(), kind);
+  await queue.send(runId, { kind: "extraction" });
+  return { ok: true };
 }

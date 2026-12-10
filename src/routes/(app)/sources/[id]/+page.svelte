@@ -12,6 +12,8 @@
   let here = $derived(resolve("/(app)/sources/[id]", { id: source.id }));
   const kinds = Object.entries(SOURCE_KIND_LABELS);
   let extraction = $derived(data.extraction);
+  /** Names the action behind the latest run, so "No new Discoveries found" reads right. */
+  const RUN_LABELS = { first: "", find_more: "Find more: ", re_extract: "Re-extract: " } as const;
   let active = $derived(
     extraction?.status === "running" ||
       (extraction?.status === "pending" && extraction.reason !== "global_cap_reached")
@@ -96,11 +98,13 @@
     {#if extraction.status === "completed"}
       <p class="status-line">
         <StatusIcon status="completed" />
-        {#if extraction.discoveryCount === 0}
-          No Discoveries found.
+        {RUN_LABELS[extraction.kind]}{#if extraction.discoveryCount === 0}
+          No {extraction.kind === "first" ? "" : "new "}Discoveries found.
         {:else}
           {extraction.discoveryCount}
-          {extraction.discoveryCount === 1 ? "Discovery" : "Discoveries"} found.
+          {extraction.kind === "first" ? "" : "new "}{extraction.discoveryCount === 1
+            ? "Discovery"
+            : "Discoveries"} found.
         {/if}
       </p>
       {#if extraction.truncated}
@@ -109,7 +113,7 @@
     {:else}
       <p class="status-line" aria-live="polite">
         <StatusIcon status={extraction.status} />
-        {STATUS_LABELS[extraction.status]}
+        {RUN_LABELS[extraction.kind]}{STATUS_LABELS[extraction.status]}
       </p>
       {#if needsTranscript}
         <p class="hint">Paste the transcript to get Discoveries from this video.</p>
@@ -145,6 +149,36 @@
           {/if}
           <button class="small" type="submit">Retry</button>
         </form>
+      {/if}
+    {/if}
+
+    {#if form?.extractionMessage}
+      <p class="error" role="alert">{form.extractionMessage}</p>
+    {/if}
+    {#if data.confirmReextract && !active}
+      <div class="panel confirm">
+        <p>
+          <strong>Re-extract this Source?</strong> It reads the {data.isVideo
+            ? "transcript"
+            : "page"}
+          again and uses part of your monthly AI budget. The Discoveries you already have are kept.
+        </p>
+        <form method="POST" action="?/reextract" class="actions">
+          <button type="submit">Re-extract</button>
+          <a href={here}>Cancel</a>
+        </form>
+      </div>
+    {:else if !active}
+      <div class="actions">
+        {#if extraction.anyCompleted}
+          <form method="POST" action="?/findMore">
+            <button class="small" type="submit">Find more</button>
+          </form>
+        {/if}
+        <a href={resolve(`/(app)/sources/[id]?reextract`, { id: source.id })}>Re-extract…</a>
+      </div>
+      {#if extraction.anyCompleted}
+        <p class="hint">Find more looks for Discoveries the first reading left out.</p>
       {/if}
     {/if}
   </section>

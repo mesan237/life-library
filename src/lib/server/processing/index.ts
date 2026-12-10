@@ -474,9 +474,11 @@ export {
   createExtractionRun,
   getExtraction,
   queueSourceExtraction,
+  requestExtraction,
   retryExtraction,
   runExtraction,
   sweepExtractions,
   type Extraction,
+  type RequestExtractionFailure,
   type RunKind,
 } from "./extraction";
