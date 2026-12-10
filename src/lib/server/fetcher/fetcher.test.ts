@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { createServer, type Server, type ServerResponse } from "node:http";
+import { join } from "node:path";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createHttpFetcher, isPublicAddress, readableText } from "./index";
@@ -12,13 +14,16 @@ const ARTICLE = `<!doctype html><html><head><title>Sleep better · Example News<
 <p>${PARAGRAPH.repeat(2)} Café au lait after noon may keep you awake.</p>
 </article><footer>© Example News</footer></body></html>`;
 
+const FIXTURES = join(import.meta.dirname, "fixtures");
+const fixture = (name: string) => readFileSync(join(FIXTURES, name));
+
 /** A local test server: every path is a scenario. */
 function handle(path: string, response: ServerResponse) {
   const html = (body: string, headers: Record<string, string> = {}) => {
     response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", ...headers });
     response.end(body);
   };
-  switch (path) {
+  switch (path.startsWith("/oembed") ? "/oembed" : path) {
     case "/article": {
       html(ARTICLE);
       return;
@@ -51,6 +56,9 @@ function handle(path: string, response: ServerResponse) {
     case "/pdf":
       response.writeHead(200, { "Content-Type": "application/pdf" });
       return response.end("%PDF-1.7");
+    case "/image":
+      response.writeHead(200, { "Content-Type": "image/png" });
+      return response.end("not really a png");
     case "/empty": {
       html("<html><body><div id=app></div><script>app()</script></body></html>");
       return;
@@ -62,6 +70,31 @@ function handle(path: string, response: ServerResponse) {
     case "/huge-streamed": {
       response.writeHead(200, { "Content-Type": "text/html" });
       for (let i = 0; i < 40; i++) response.write(ARTICLE);
+      return response.end();
+    }
+    case "/papers/sleep-habits.pdf": {
+      response.writeHead(200, { "Content-Type": "application/pdf" });
+      return response.end(fixture("with-text.pdf"));
+    }
+    case "/download/report.pdf": {
+      response.writeHead(200, { "Content-Type": "application/octet-stream" });
+      return response.end(fixture("with-text.pdf"));
+    }
+    case "/scanned.pdf": {
+      response.writeHead(200, { "Content-Type": "application/pdf" });
+      return response.end(fixture("no-text.pdf"));
+    }
+    case "/broken.pdf": {
+      response.writeHead(200, { "Content-Type": "application/pdf" });
+      return response.end("%PDF-1.7 this is not really a PDF");
+    }
+    case "/oembed": {
+      const video = new URL(path, "http://x").searchParams.get("url") ?? "";
+      if (video.includes("dQw4w9WgXcQ")) {
+        response.writeHead(200, { "Content-Type": "application/json" });
+        return response.end(fixture("youtube-oembed.json"));
+      }
+      response.writeHead(video.includes("PRIVATEvid0") ? 401 : 404);
       return response.end();
     }
     case "/hang":
@@ -79,7 +112,8 @@ describe("content fetcher", () => {
 
   beforeAll(async () => {
     server = createServer((request, response) => {
-      handle(new URL(request.url ?? "/", "http://x").pathname, response);
+      const url = new URL(request.url ?? "/", "http://x");
+      handle(url.pathname === "/oembed" ? `/oembed${url.search}` : url.pathname, response);
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     port = (server.address() as AddressInfo).port;
@@ -112,6 +146,7 @@ describe("content fetcher", () => {
         ),
       isAllowedAddress: (address) => address === "127.0.0.1" || isPublicAddress(address),
       extraPorts: [port],
+      oembedEndpoint: `http://article.test:${String(port)}/oembed`,
       limits,
     });
   }
@@ -209,10 +244,61 @@ describe("content fetcher", () => {
     ["/missing", "content_not_found"],
     ["/paywall", "content_blocked"],
     ["/busy", "content_timeout"],
-    ["/pdf", "content_unsupported"],
+    ["/pdf", "content_no_text"],
+    ["/image", "content_unsupported"],
     ["/empty", "content_no_text"],
   ])("maps %s to %s", async (path, reason) => {
     expect(await testFetcher().fetch(`${base}${path}`)).toEqual({ ok: false, reason });
+  });
+
+  it("reads a PDF's text and its own title", async () => {
+    const result = await testFetcher().fetch(`${base}/papers/sleep-habits.pdf`);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.content.kind).toBe("pdf");
+    expect(result.content.title).toBe("Sleep habits that work");
+    expect(result.content.text).toContain(
+      "Sleeping in a cool, dark room helps most adults fall asleep faster."
+    );
+    expect(result.content.text).toContain("Bright morning light");
+  });
+
+  it("recognises a PDF served as a download by its .pdf address", async () => {
+    const result = await testFetcher().fetch(`${base}/download/report.pdf`);
+    expect(result.ok && result.content.kind).toBe("pdf");
+  });
+
+  it("reports a PDF with no text layer, or an unreadable one, as having no text", async () => {
+    expect(await testFetcher().fetch(`${base}/scanned.pdf`)).toEqual({
+      ok: false,
+      reason: "content_no_text",
+    });
+    expect(await testFetcher().fetch(`${base}/broken.pdf`)).toEqual({
+      ok: false,
+      reason: "content_no_text",
+    });
+  });
+
+  it("enforces the PDF size limit", async () => {
+    expect(
+      await testFetcher({ pdfMaxBytes: 500 }).fetch(`${base}/papers/sleep-habits.pdf`)
+    ).toEqual({ ok: false, reason: "content_too_large" });
+  });
+
+  it("gets a video's title and channel from oEmbed (recorded response)", async () => {
+    expect(await testFetcher().videoInfo("https://www.youtube.com/watch?v=dQw4w9WgXcQ")).toEqual({
+      ok: true,
+      title: "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)",
+      channel: "Rick Astley",
+    });
+    expect(await testFetcher().videoInfo("https://www.youtube.com/watch?v=AAAAAAAAAAA")).toEqual({
+      ok: false,
+      reason: "content_not_found",
+    });
+    expect(await testFetcher().videoInfo("https://www.youtube.com/watch?v=PRIVATEvid0")).toEqual({
+      ok: false,
+      reason: "content_blocked",
+    });
   });
 
   it("reports an unknown host as not found", async () => {

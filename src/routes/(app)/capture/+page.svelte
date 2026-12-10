@@ -1,10 +1,22 @@
 <script lang="ts">
   import { SOURCE_KIND_LABELS } from "#lib/source-kinds.ts";
+  import { youtubeVideoId } from "#lib/youtube.ts";
   import { resolve } from "$app/paths";
+  import { onMount } from "svelte";
   import type { PageProps } from "./$types";
 
   let { data, form }: PageProps = $props();
   const kinds = Object.entries(SOURCE_KIND_LABELS);
+
+  // UX spec §3.3: the transcript field appears for YouTube links. Without
+  // JavaScript it is always shown, so the form still works.
+  // svelte-ignore state_referenced_locally
+  let text = $state(form?.text ?? "");
+  let hydrated = $state(false);
+  onMount(() => {
+    hydrated = true;
+  });
+  let isVideo = $derived(youtubeVideoId(text) !== null);
 </script>
 
 <svelte:head>
@@ -21,10 +33,32 @@
   <input type="hidden" name="idempotencyKey" value={form?.idempotencyKey ?? data.idempotencyKey} />
 
   <label for="text">What did you learn?</label>
-  <textarea id="text" name="text" aria-describedby="text-hint" rows="6" maxlength="10000" required
-    >{form?.text ?? ""}</textarea
-  >
-  <p id="text-hint" class="hint">Write it in your own words, or paste a link to an article.</p>
+  <textarea
+    id="text"
+    name="text"
+    aria-describedby="text-hint"
+    rows="6"
+    maxlength="10000"
+    required
+    bind:value={text}></textarea>
+  <p id="text-hint" class="hint">
+    Write it in your own words, or paste a link to an article, a PDF or a YouTube video.
+  </p>
+
+  {#if isVideo || !hydrated}
+    <label for="transcript">Transcript <span class="optional">(optional)</span></label>
+    <textarea
+      id="transcript"
+      name="transcript"
+      rows="6"
+      maxlength="500000"
+      aria-describedby="transcript-hint">{form?.transcript ?? ""}</textarea
+    >
+    <p id="transcript-hint" class="hint">
+      For YouTube links. Paste the video's transcript to get Discoveries from it. On YouTube: ⋯ ›
+      Show transcript.
+    </p>
+  {/if}
 
   <fieldset class="source">
     <legend>Source <span class="optional">(optional)</span></legend>

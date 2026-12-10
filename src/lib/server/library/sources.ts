@@ -14,7 +14,14 @@ export const SOURCE_LIMITS = { nameLength: 200, urlLength: 2_000, listSize: 200 
 export const isSourceKind = (value: string): value is SourceKind =>
   (SOURCE_KINDS as readonly string[]).includes(value);
 
-export type Source = { id: string; kind: SourceKind; name: string; url: string | null };
+export type Source = {
+  id: string;
+  kind: SourceKind;
+  name: string;
+  url: string | null;
+  /** Who made it, when known (a YouTube channel). */
+  author?: string | null;
+};
 
 export type SourceWithUse = Source & {
   discoveryCount: number;
@@ -89,6 +96,7 @@ export async function listSources({ db }: Deps, userId: string): Promise<SourceW
       kind: sources.kind,
       name: sources.name,
       url: sources.url,
+      author: sources.author,
       discoveryCount: count(discoveries.id),
       createdAt: sources.createdAt,
       newest: max(discoveries.createdAt),
@@ -117,6 +125,7 @@ export async function getSource(
       kind: sources.kind,
       name: sources.name,
       url: sources.url,
+      author: sources.author,
       discoveryCount: count(discoveries.id),
       createdAt: sources.createdAt,
       newest: max(discoveries.createdAt),

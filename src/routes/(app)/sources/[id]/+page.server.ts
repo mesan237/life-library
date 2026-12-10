@@ -7,7 +7,14 @@ import {
   updateSource,
   type SourceFailure,
 } from "#lib/server/library/index.ts";
-import { getExtraction, retryExtraction } from "#lib/server/processing/index.ts";
+import {
+  getExtraction,
+  queueSourceExtraction,
+  retryExtraction,
+} from "#lib/server/processing/index.ts";
+import { captureUrl } from "#lib/server/library/index.ts";
+import { youtubeVideoId } from "#lib/youtube.ts";
+import { randomUUID } from "node:crypto";
 import { error, fail, redirect } from "@sveltejs/kit";
 import type { Actions, PageServerLoad } from "./$types";
 
@@ -32,6 +39,9 @@ export const load: PageServerLoad = async ({ locals, params, url, depends }) => 
     page: await listDiscoveries({ db }, user.id, { sourceId: source.id, cursor }),
     editing: url.searchParams.has("edit"),
     extraction: await getExtraction({ db }, user.id, source.id),
+    isVideo: source.url !== null && youtubeVideoId(source.url) !== null,
+    // One key per form shown: a transcript sent twice is stored once.
+    idempotencyKey: randomUUID(),
     // Set when the user captured this URL again (UX spec §3.3): when it was first captured.
     capturedBefore: (() => {
       const value = url.searchParams.get("captured");
@@ -42,6 +52,32 @@ export const load: PageServerLoad = async ({ locals, params, url, depends }) => 
 };
 
 export const actions: Actions = {
+  /** "Paste transcript" (UX spec §4): a new Capture of the video with its transcript, and a new run. */
+  transcript: async ({ locals, params, request }) => {
+    const user = requireUser(locals);
+    const form = await request.formData();
+    const { library, clock, queue } = await getApp();
+    const source = await getSource({ db: library.db }, user.id, params.id);
+    if (!source?.url || !youtubeVideoId(source.url)) error(404, "Video not found");
+    const transcript = formText(form, "transcript");
+    if (!transcript.trim()) return fail(400, { transcriptMessage: "Paste the transcript first." });
+    const result = await captureUrl(library, user.id, {
+      url: source.url,
+      transcript,
+      idempotencyKey: formText(form, "idempotencyKey"),
+    });
+    if (!result.ok)
+      return fail(400, {
+        transcriptMessage:
+          result.reason === "transcript_too_long"
+            ? "That transcript is too long. Keep it under 500,000 characters."
+            : "Something went wrong. Please try again.",
+      });
+    if (result.extracting)
+      await queueSourceExtraction({ db: library.db, clock, queue }, user.id, result.sourceId);
+    redirect(303, `/sources/${result.sourceId}`);
+  },
+
   retry: async ({ locals, params }) => {
     const user = requireUser(locals);
     const { db, clock, queue } = await getApp();

@@ -188,6 +188,8 @@ export const sources = pgTable(
     url: text(),
     /** For Sources created by a URL Capture: the URL compared for duplicates (P18). */
     normalizedUrl: text(),
+    /** Who made it, when known: a YouTube video's channel (P5). */
+    author: text(),
     createdAt: timestamp({ withTimezone: true }).notNull(),
   },
   (table) => [
