@@ -19,7 +19,7 @@ import { fromPglite, PgBoss } from "pg-boss";
 import { createAuth, type Auth, type CurrentUser } from "./account";
 import { createModelProvider, parseAiLimits, parseModelConfig, type AiLimits } from "./ai";
 import { systemClock, type Clock } from "./clock";
-import { connectDatabase, type Database } from "./db";
+import { CONNECTION_LIMITS, connectDatabase, type Database } from "./db";
 import { createEvidenceSearch } from "./evaluation";
 import { createHttpFetcher } from "./fetcher";
 import type { LibraryDependencies } from "./library";
@@ -55,11 +55,22 @@ async function startQueue(
 ) {
   const boss = pglite
     ? new PgBoss({ db: fromPglite(pglite) })
-    : new PgBoss({ connectionString: DATABASE_URL, supervise: false, schedule: false });
+    : new PgBoss({
+        connectionString: DATABASE_URL,
+        max: CONNECTION_LIMITS.web.queue,
+        supervise: false,
+        schedule: false,
+      });
   boss.on("error", (error) => {
     log.error("web.pg_boss_error", { category: error.name });
   });
-  await boss.start();
+  try {
+    await boss.start();
+  } catch (error) {
+    // Release pg-boss's connections before the start is retried (getApp).
+    await boss.stop({ graceful: false }).catch(() => undefined);
+    throw error;
+  }
   const queue = bossQueue(boss);
   if (pglite) {
     const models = parseModelConfig(AI_MODEL);
@@ -90,8 +101,13 @@ async function startQueue(
 }
 
 export function getApp(): Promise<App> {
-  app ??= (async () => {
-    const { db, pglite } = await connectDatabase(DATABASE_URL);
+  if (app) return app;
+  let closeDatabase: (() => Promise<void>) | undefined;
+  app = (async () => {
+    const { db, close, pglite } = await connectDatabase(DATABASE_URL, {
+      maxConnections: CONNECTION_LIMITS.web.db,
+    });
+    closeDatabase = close;
     const clock = systemClock;
     const auth = createAuth({
       db,
@@ -113,7 +129,15 @@ export function getApp(): Promise<App> {
       },
     };
     return { db, auth, clock, queue, limits, library, mailer: logOnlyMailer };
-  })();
+  })().catch(async (error: unknown) => {
+    // Forget a failed start (say, the database was still waking up) so the next
+    // request tries again, instead of every request failing until a restart.
+    // Close the connections it opened first, so retries can't use them all up.
+    await closeDatabase?.().catch(() => undefined);
+    app = undefined;
+    log.error("web.start_failed", { category: error instanceof Error ? error.name : "unknown" });
+    throw error;
+  });
   return app;
 }
 
