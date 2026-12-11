@@ -29,7 +29,7 @@ test("a capture made offline is sent once when the connection returns", async ({
 
   // Back online: the queue sends itself and empties.
   await context.setOffline(false);
-  await expect(page.getByText("Nothing is waiting.")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Nothing is waiting.")).toBeVisible({ timeout: 30_000 });
 
   await page.goto("/library");
   await expect(page.getByText(text)).toHaveCount(1);
@@ -55,7 +55,7 @@ test("a capture whose send fails while the device seems online is kept and sent"
   await expect(page).toHaveURL(/\/capture\?saved/);
   await expect(page.getByRole("status").filter({ hasText: "Saved on this device" })).toBeVisible();
   await page.goto("/capture/queue");
-  await expect(page.getByText("Nothing is waiting.")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Nothing is waiting.")).toBeVisible({ timeout: 30_000 });
 
   await page.goto("/library");
   await expect(page.getByText(text)).toHaveCount(1);

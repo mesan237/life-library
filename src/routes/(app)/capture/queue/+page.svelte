@@ -8,6 +8,7 @@
     onQueueChange,
     removeQueued,
     sendQueued,
+    SENDING_TIMEOUT_MS,
     type QueuedCapture,
   } from "#lib/capture-queue.ts";
   import { resolve } from "$app/paths";
@@ -44,7 +45,7 @@
   }
 
   const isSending = (capture: QueuedCapture) =>
-    capture.sendingSince !== undefined && now - capture.sendingSince < 60_000;
+    capture.sendingSince !== undefined && now - capture.sendingSince < SENDING_TIMEOUT_MS;
 
   let sendable = $derived((captures ?? []).some((capture) => capture.state !== "rejected"));
 </script>

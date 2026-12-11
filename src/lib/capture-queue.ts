@@ -38,7 +38,9 @@ const STORE = "captures";
 const META = "meta";
 const CHANNEL = "capture-queue";
 /** A send that started this long ago is assumed abandoned (tab closed, worker stopped). */
-const SENDING_TIMEOUT_MS = 60_000;
+// Short, because a send cut off by leaving the page never clears its mark, and
+// sending twice is harmless (the idempotency key stores it once).
+export const SENDING_TIMEOUT_MS = 15_000;
 export const SYNC_TAG = "send-captures";
 
 const FIELD_NAMES: ReadonlyArray<keyof QueuedFields> = [
@@ -192,7 +194,8 @@ async function settle(capture: QueuedCapture, update: Partial<QueuedCapture> | "
   changed();
 }
 
-export type SendSummary = { sent: number; waiting: number; networkFailed: boolean };
+/** `busy`: captures someone else was sending; try again after SENDING_TIMEOUT_MS. */
+export type SendSummary = { sent: number; waiting: number; busy: number; networkFailed: boolean };
 
 let sending: Promise<SendSummary> | undefined;
 
@@ -209,7 +212,7 @@ export function sendQueued(endpoint = "/api/captures"): Promise<SendSummary> {
 }
 
 async function sendAll(endpoint: string): Promise<SendSummary> {
-  const summary: SendSummary = { sent: 0, waiting: 0, networkFailed: false };
+  const summary: SendSummary = { sent: 0, waiting: 0, busy: 0, networkFailed: false };
   for (const queued of await listQueued()) {
     if (queued.state === "rejected") continue;
     if (summary.networkFailed) {
@@ -217,7 +220,10 @@ async function sendAll(endpoint: string): Promise<SendSummary> {
       continue;
     }
     const capture = await claim(queued.id, Date.now());
-    if (!capture) continue;
+    if (!capture) {
+      summary.busy += 1;
+      continue;
+    }
     changed();
 
     let response: Response;
