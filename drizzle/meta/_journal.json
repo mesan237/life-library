@@ -99,6 +99,13 @@
       "when": 1797001175762,
       "tag": "0013_account_deletion",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797005823346,
+      "tag": "0014_auth_attempts",
+      "breakpoints": true
     }
   ]
 }

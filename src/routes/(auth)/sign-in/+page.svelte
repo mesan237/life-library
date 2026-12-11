@@ -4,7 +4,10 @@
   import { page } from "$app/state";
   import type { PageProps } from "./$types";
 
-  let { form }: PageProps = $props();
+  let { data, form }: PageProps = $props();
+
+  const message = $derived(form?.message ?? data.googleError);
+  const passwordChanged = page.url.searchParams.has("password-changed");
 
   // After "Delete my account" (UX spec §3.11): the date the account will be deleted.
   const deletionParam = page.url.searchParams.get("deletion");
@@ -26,9 +29,13 @@
   </p>
 {/if}
 
-<form method="POST">
-  {#if form?.message}
-    <p class="error" role="alert">{form.message}</p>
+{#if passwordChanged}
+  <p class="panel" role="status">Your password was changed. Sign in with your new password.</p>
+{/if}
+
+<form method="POST" action="?/signIn">
+  {#if message}
+    <p class="error" role="alert">{message}</p>
   {/if}
 
   <label for="email">Email</label>
@@ -38,13 +45,20 @@
     type="email"
     autocomplete="email"
     required
-    value={form?.email ?? ""}
+    defaultValue={form?.email ?? ""}
   />
 
   <label for="password">Password</label>
   <input id="password" name="password" type="password" autocomplete="current-password" required />
 
   <p><button type="submit">Sign in</button></p>
+  <p><a href={resolve("/(auth)/forgot-password")}>Forgot your password?</a></p>
 </form>
+
+{#if data.googleEnabled}
+  <form method="POST" action="?/google">
+    <button type="submit" class="secondary">Continue with Google</button>
+  </form>
+{/if}
 
 <p>New here? <a href={resolve("/(auth)/sign-up")}>Create an account with your invitation</a></p>

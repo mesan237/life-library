@@ -41,9 +41,4 @@
   form {
     margin: 1.5rem 0;
   }
-  .secondary {
-    color: var(--text);
-    background: var(--panel);
-    border: 1px solid var(--border);
-  }
 </style>

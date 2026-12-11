@@ -1,6 +1,6 @@
 // pg-boss adapter for the processing queue, and the worker's job handlers (ADR 0003).
 import type { PgBoss } from "pg-boss";
-import { purgeDueAccounts } from "../account";
+import { pruneAuthAttempts, purgeDueAccounts } from "../account";
 import { log } from "../log";
 import {
   runEvaluation,
@@ -74,6 +74,8 @@ export async function registerProcessingWorker(
     await sweep(deps);
     // Accounts whose 14-day deletion grace period is over (ticket 22).
     await purgeDueAccounts(deps);
+    // Sign-in and reset attempts older than a day (ticket 03).
+    await pruneAuthAttempts(deps);
   });
   log.info("processing.worker_registered");
 }

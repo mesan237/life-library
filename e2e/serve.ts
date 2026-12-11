@@ -25,6 +25,9 @@ const server = spawn(process.execPath, ["build"], {
     ...process.env,
     PORT,
     ORIGIN: origin,
+    // Throttling counts per client address (ticket 03). Tests that need one send
+    // their own; for the others the address is unknown and only emails count.
+    ADDRESS_HEADER: "x-forwarded-for",
     DATABASE_URL: databaseUrl,
     BETTER_AUTH_URL: origin,
     BETTER_AUTH_SECRET: "e2e-only-secret-not-used-anywhere-else-0000",

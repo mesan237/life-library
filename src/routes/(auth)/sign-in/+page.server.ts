@@ -1,19 +1,36 @@
 import { formText } from "#lib/server/forms.ts";
-import { signIn } from "#lib/server/account/index.ts";
+import { signIn, startGoogleSignIn } from "#lib/server/account/index.ts";
 import { getApp } from "#lib/server/app.ts";
-import { fail, redirect } from "@sveltejs/kit";
-import type { Actions } from "./$types";
+import { clientIp, googleErrorMessage, THROTTLED_MESSAGE } from "#lib/server/auth-messages.ts";
+import { error, fail, redirect } from "@sveltejs/kit";
+import type { Actions, PageServerLoad } from "./$types";
+
+export const load: PageServerLoad = async ({ url }) => {
+  const { googleEnabled } = await getApp();
+  return {
+    googleEnabled,
+    googleError: googleErrorMessage(url.searchParams.get("error"), "sign-in"),
+  };
+};
 
 export const actions: Actions = {
-  default: async ({ request }) => {
-    const form = await request.formData();
+  signIn: async (event) => {
+    const form = await event.request.formData();
     const input = { email: formText(form, "email"), password: formText(form, "password") };
 
-    const { auth } = await getApp();
-    const result = await signIn(auth, input, request.headers);
+    const app = await getApp();
+    const result = await signIn(app, input, event.request.headers, clientIp(event));
     if (!result.ok) {
-      return fail(400, { message: "Email or password is incorrect.", email: input.email });
+      const message =
+        result.reason === "throttled" ? THROTTLED_MESSAGE : "Email or password is incorrect.";
+      return fail(result.reason === "throttled" ? 429 : 400, { message, email: input.email });
     }
     redirect(303, "/library");
+  },
+  google: async ({ request }) => {
+    const { auth, googleEnabled } = await getApp();
+    if (!googleEnabled) error(404, "Not Found");
+    const { url } = await startGoogleSignIn(auth, request.headers);
+    redirect(303, url);
   },
 };

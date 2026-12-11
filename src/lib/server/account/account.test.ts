@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { systemClock } from "../clock";
 import { createTestDatabase, type TestDatabase } from "../testing/test-db";
 import {
   createAuth,
@@ -103,7 +104,9 @@ describe("account", () => {
         ok: false,
         reason: "invitation_invalid",
       });
-      expect(await signIn(auth, missing, new Headers())).toEqual({
+      expect(
+        await signIn({ auth, db: database.db, clock: systemClock }, missing, new Headers(), null)
+      ).toEqual({
         ok: false,
         reason: "invalid_credentials",
       });
@@ -223,9 +226,17 @@ describe("account", () => {
 
     it("signs in with the right password only", async () => {
       const { details } = await signedUp();
-      expect((await signIn(auth, details, new Headers())).ok).toBe(true);
       expect(
-        await signIn(auth, { ...details, password: "wrong password!" }, new Headers())
+        (await signIn({ auth, db: database.db, clock: systemClock }, details, new Headers(), null))
+          .ok
+      ).toBe(true);
+      expect(
+        await signIn(
+          { auth, db: database.db, clock: systemClock },
+          { ...details, password: "wrong password!" },
+          new Headers(),
+          null
+        )
       ).toEqual({
         ok: false,
         reason: "invalid_credentials",
@@ -253,7 +264,12 @@ describe("account", () => {
 
     it("signs out one device without affecting other sessions", async () => {
       const { details, cookies: phone } = await signedUp();
-      const laptopResult = await signIn(auth, details, new Headers());
+      const laptopResult = await signIn(
+        { auth, db: database.db, clock: systemClock },
+        details,
+        new Headers(),
+        null
+      );
       if (!laptopResult.ok) throw new Error("sign-in failed");
       const laptop = cookieHeaders(laptopResult.headers);
 

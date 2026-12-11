@@ -6,7 +6,7 @@
 import { and, eq, isNull, lte } from "drizzle-orm";
 import type { Clock } from "../clock";
 import type { Database } from "../db";
-import { accountDeletions, sessions, users } from "../db/schema";
+import { accountDeletions, sessions, users, verifications } from "../db/schema";
 import { log } from "../log";
 import type { Mailer } from "../mailer";
 
@@ -99,7 +99,11 @@ export async function purgeDueAccounts({
   for (const { userId } of due) {
     // One account at a time: a failure leaves the others to the next run.
     try {
-      await db.delete(users).where(eq(users.id, userId));
+      await db.transaction(async (tx) => {
+        // Password reset tokens name the user only in `value` (Better Auth's model).
+        await tx.delete(verifications).where(eq(verifications.value, userId));
+        await tx.delete(users).where(eq(users.id, userId));
+      });
       purged += 1;
     } catch (error) {
       log.error("account.purge_failed", {
