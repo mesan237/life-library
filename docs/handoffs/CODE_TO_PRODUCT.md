@@ -99,6 +99,6 @@ Investigate the technology stack (Phase D), with a recommendation and ADRs for t
 
 ## 2026-12-11: account deletion (ticket 22), for information
 
-P30 says that after the grace period "all data is permanently deleted". As built (approved by the user), the purge deletes the account and everything it owns, with one exception: **AI usage records are kept without any link to the user.** They hold only task name, model, token counts, cost and time, so that this month's global spending cap (P-AI limits) is still counted correctly. They contain no user content and can't be traced back to the person. Please confirm this reading of P30, or say if usage records must be deleted too (the global cap would then undercount for up to a month after a deletion).
+P30 says that after the grace period "all data is permanently deleted". As built (approved by the user), the purge deletes the account and everything it owns, with one exception: **AI usage records are kept without any link to the user.** They hold only task name, model, token counts, cost and time, so that this month's global spending cap (USD 8 a month) is still counted correctly. They contain no user content and can't be traced back to the person. Please confirm this reading of P30, or say if usage records must be deleted too (the global cap would then undercount for up to a month after a deletion).
 
 Also: the deletion confirmation email is composed but not delivered until Resend is connected (ticket 03).
