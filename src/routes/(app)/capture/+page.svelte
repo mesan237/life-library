@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { enqueue, fieldsFromForm, SYNC_TAG } from "#lib/capture-queue.ts";
   import { SOURCE_KIND_LABELS } from "#lib/source-kinds.ts";
   import { youtubeVideoId } from "#lib/youtube.ts";
   import { resolve } from "$app/paths";
-  import { onMount } from "svelte";
+  import { page } from "$app/state";
+  import { onMount, tick } from "svelte";
   import type { PageProps } from "./$types";
 
   let { data, form }: PageProps = $props();
@@ -13,10 +15,50 @@
   // svelte-ignore state_referenced_locally
   let text = $state(form?.text ?? "");
   let hydrated = $state(false);
+  // svelte-ignore state_referenced_locally
+  let idempotencyKey = $state(form?.idempotencyKey ?? data.idempotencyKey);
+  // "?saved": the service worker kept a capture whose send failed (see src/service-worker).
+  let savedOnDevice = $state(page.url.searchParams.has("saved"));
+  let textBox: HTMLTextAreaElement | undefined = $state();
+
   onMount(() => {
     hydrated = true;
+    // A page kept for offline use is shown many times: each showing gets its own key,
+    // unless this is the same form coming back with an error.
+    if (!form) idempotencyKey = crypto.randomUUID();
   });
   let isVideo = $derived(youtubeVideoId(text) !== null);
+
+  type SyncRegistration = ServiceWorkerRegistration & {
+    sync?: { register(tag: string): Promise<void> };
+  };
+
+  // UX spec §3.3, offline: stay on Capture, clear the box, say it is kept on the device.
+  async function captureOffline(event: SubmitEvent) {
+    if (navigator.onLine) return;
+    event.preventDefault();
+    const formElement = event.currentTarget as HTMLFormElement;
+    try {
+      await enqueue(fieldsFromForm(new FormData(formElement)), data.userId);
+    } catch {
+      // No IndexedDB (some private modes): let the browser try, and the service worker keep it.
+      formElement.submit();
+      return;
+    }
+    if ("serviceWorker" in navigator) {
+      // Background Sync (Chrome, Android) sends it even if the app is closed by then.
+      navigator.serviceWorker.ready
+        .then((registration) => (registration as SyncRegistration).sync?.register(SYNC_TAG))
+        .catch(() => undefined);
+    }
+    formElement.reset();
+    text = "";
+    idempotencyKey = crypto.randomUUID();
+    savedOnDevice = false;
+    await tick();
+    savedOnDevice = true;
+    textBox?.focus();
+  }
 </script>
 
 <svelte:head>
@@ -25,12 +67,16 @@
 
 <h1>Capture</h1>
 
-<form method="POST">
+{#if savedOnDevice}
+  <p class="toast" role="status">Saved on this device. It will be sent when you're back online.</p>
+{/if}
+
+<form method="POST" onsubmit={captureOffline}>
   {#if form?.message}
     <p class="error" role="alert">{form.message}</p>
   {/if}
 
-  <input type="hidden" name="idempotencyKey" value={form?.idempotencyKey ?? data.idempotencyKey} />
+  <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
 
   <label for="text">What did you learn?</label>
   <textarea
@@ -40,6 +86,7 @@
     rows="6"
     maxlength="10000"
     required
+    bind:this={textBox}
     bind:value={text}></textarea>
   <p id="text-hint" class="hint">
     Write it in your own words, or paste a link to an article, a PDF or a YouTube video.
@@ -122,6 +169,12 @@
 </form>
 
 <style>
+  .toast {
+    background: var(--panel);
+    border-radius: 8px;
+    padding: 0.5rem 1rem;
+    font-weight: 600;
+  }
   .source {
     border: 1px solid var(--border);
     border-radius: 8px;

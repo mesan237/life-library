@@ -34,3 +34,8 @@ build/
 
 # Local PGlite development database
 .data/
+
+# Playwright
+/e2e/.state
+/test-results
+/playwright-report

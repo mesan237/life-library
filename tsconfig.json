@@ -18,18 +18,8 @@
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
     "moduleDetection": "force",
-    "types": [
-      "node",
-      "$app/types"
-    ]
+    "types": ["node", "$app/types"]
   },
-  "include": [
-    "src",
-    "test",
-    "scripts/**/*.ts",
-    "*"
-  ],
-  "exclude": [
-    "src/service-worker"
-  ]
+  "include": ["src", "test", "e2e", "scripts/**/*.ts", "*"],
+  "exclude": ["src/service-worker"]
 }

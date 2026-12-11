@@ -18,12 +18,15 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=.env --import tsx src/lib/server/db/migrate.ts",
     "check:bundle": "node scripts/check-bundle.mjs",
-    "invite": "node --env-file-if-exists=.env --import tsx scripts/create-invitations.ts"
+    "invite": "node --env-file-if-exists=.env --import tsx scripts/create-invitations.ts",
+    "test:e2e": "playwright test",
+    "icons": "node scripts/generate-icons.mjs"
   },
   "license": "MIT",
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.1",
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.0",
     "@sveltejs/adapter-node": "^6.0.6",
     "@sveltejs/kit": "^3.4.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
