@@ -6,6 +6,7 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  customType,
   check,
   foreignKey,
   index,
@@ -18,6 +19,11 @@ import {
   unique,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+
+/** Postgres full-text search document (ADR 0003). Written by triggers, never by the app. */
+const tsvector = customType<{ data: string }>({
+  dataType: () => "tsvector",
+});
 
 export const users = pgTable(
   "users",
@@ -222,6 +228,12 @@ export const discoveries = pgTable(
     summary: text(),
     /** Language of the Discovery's content, detected when its Claims are extracted. */
     language: text({ enum: ["en", "fr", "other"] }),
+    /**
+     * Search document (M1 spec, "Search"): Capture or AI text, Claims, Summary,
+     * Notes, Tags and Source name, in the Discovery's language with accents
+     * removed. Kept up to date by triggers (migration 0012).
+     */
+    searchDocument: tsvector(),
     reviewStatus: text({ enum: ["unreviewed", "kept", "archived"] })
       .notNull()
       .default("unreviewed"),
@@ -244,6 +256,7 @@ export const discoveries = pgTable(
     }),
     index().on(table.categoryId),
     index().on(table.sourceId, table.createdAt),
+    index("discoveries_search_document_index").using("gin", table.searchDocument),
     check(
       "discoveries_language_check",
       sql`${table.language} is null or ${table.language} in ('en', 'fr', 'other')`

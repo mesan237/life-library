@@ -534,3 +534,23 @@ export async function sweepEvaluations({
     .limit(500);
   return [...recovered, ...lost].map((row) => row.id);
 }
+
+/**
+ * The user's Claims whose latest completed Evaluation has this Verdict (the
+ * Search Verdict filter, M1 spec "Search"). Library maps them to Discoveries.
+ */
+export async function claimIdsWithVerdict(
+  { db }: { db: Database },
+  userId: string,
+  verdict: Verdict
+): Promise<string[]> {
+  const latest = await db
+    .selectDistinctOn([evaluations.claimId], {
+      claimId: evaluations.claimId,
+      verdict: evaluations.verdict,
+    })
+    .from(evaluations)
+    .where(and(eq(evaluations.userId, userId), eq(evaluations.status, "completed")))
+    .orderBy(evaluations.claimId, desc(evaluations.createdAt), desc(evaluations.id));
+  return latest.filter((row) => row.verdict === verdict).map((row) => row.claimId);
+}
