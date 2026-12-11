@@ -16,7 +16,6 @@ target="$2"
 identity="$3"
 
 : "${B2_BUCKET:?B2_BUCKET is not set}"
-export RCLONE_CONFIG_B2_TYPE=b2
 if [ "$target" = "${DATABASE_URL:-}" ]; then
   echo "Refusing to restore over DATABASE_URL, the live database. Use a new, empty database." >&2
   exit 2

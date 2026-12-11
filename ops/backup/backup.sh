@@ -11,7 +11,6 @@ set -euo pipefail
 : "${B2_BUCKET:?B2_BUCKET is not set}"
 : "${RCLONE_CONFIG_B2_ACCOUNT:?RCLONE_CONFIG_B2_ACCOUNT is not set}"
 : "${RCLONE_CONFIG_B2_KEY:?RCLONE_CONFIG_B2_KEY is not set}"
-export RCLONE_CONFIG_B2_TYPE=b2
 export RCLONE_B2_HARD_DELETE=true
 
 log() {
