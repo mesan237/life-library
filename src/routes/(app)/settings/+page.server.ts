@@ -1,4 +1,9 @@
-import { getSettings, signOut, updateSettings } from "#lib/server/account/index.ts";
+import {
+  getSettings,
+  scheduleDeletion,
+  signOut,
+  updateSettings,
+} from "#lib/server/account/index.ts";
 import { getQuotaStatus } from "#lib/server/ai/index.ts";
 import { formText } from "#lib/server/forms.ts";
 import { getApp, requireUser } from "#lib/server/app.ts";
@@ -26,6 +31,20 @@ export const actions: Actions = {
       preferredLanguage: language,
     });
     redirect(303, "/settings?saved");
+  },
+
+  // UX spec §3.11: confirmed by typing DELETE; the user is then signed out everywhere.
+  deleteAccount: async ({ locals, request }) => {
+    const user = requireUser(locals);
+    const form = await request.formData();
+    if (formText(form, "confirmation").trim() !== "DELETE") {
+      return fail(400, { deleteMessage: "Type DELETE to confirm." });
+    }
+    const { auth, db, clock, mailer } = await getApp();
+    await signOut(auth, request.headers);
+    const scheduledFor = await scheduleDeletion({ db, clock, mailer }, user.id);
+    if (!scheduledFor) redirect(303, "/sign-in");
+    redirect(303, `/sign-in?deletion=${scheduledFor.toISOString()}`);
   },
 
   signOut: async ({ request }) => {

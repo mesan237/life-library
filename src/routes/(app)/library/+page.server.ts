@@ -36,6 +36,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
     isFirstPage: !cursor,
     total: counts.unreviewed + counts.kept + counts.archived,
     justDeleted: url.searchParams.has("deleted"),
+    deletionCancelled: url.searchParams.has("deletion-cancelled"),
     // UX spec §3.11: a notice on the Library from 80% of the monthly AI budget.
     quotaNotice: quota.share >= 0.8 ? quota : null,
   };

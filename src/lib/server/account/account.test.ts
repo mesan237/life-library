@@ -70,7 +70,7 @@ describe("account", () => {
 
       expect(result.ok).toBe(true);
       if (!result.ok) return;
-      const user = await getCurrentUser(auth, cookieHeaders(result.headers));
+      const user = await getCurrentUser({ auth, db: database.db }, cookieHeaders(result.headers));
       expect(user).toMatchObject({
         email: details.email,
         aiEnabled: true,
@@ -80,6 +80,7 @@ describe("account", () => {
       expect(await getSettings(database.db, user.id)).toEqual({
         aiEnabled: true,
         preferredLanguage: "en",
+        deletionScheduled: false,
       });
     });
 
@@ -207,7 +208,7 @@ describe("account", () => {
         })
       );
       expect(response.status).toBe(200);
-      const user = await getCurrentUser(auth, cookieHeaders(response.headers));
+      const user = await getCurrentUser({ auth, db: database.db }, cookieHeaders(response.headers));
       expect(user?.aiEnabled).toBe(true);
     });
   });
@@ -235,12 +236,19 @@ describe("account", () => {
       const alice = await signedUp();
       const bob = await signedUp();
 
-      expect((await getCurrentUser(auth, alice.cookies))?.email).toBe(alice.details.email);
-      expect((await getCurrentUser(auth, bob.cookies))?.email).toBe(bob.details.email);
+      expect((await getCurrentUser({ auth, db: database.db }, alice.cookies))?.email).toBe(
+        alice.details.email
+      );
+      expect((await getCurrentUser({ auth, db: database.db }, bob.cookies))?.email).toBe(
+        bob.details.email
+      );
       expect(
-        await getCurrentUser(auth, new Headers({ cookie: "better-auth.session_token=forged" }))
+        await getCurrentUser(
+          { auth, db: database.db },
+          new Headers({ cookie: "better-auth.session_token=forged" })
+        )
       ).toBeNull();
-      expect(await getCurrentUser(auth, new Headers())).toBeNull();
+      expect(await getCurrentUser({ auth, db: database.db }, new Headers())).toBeNull();
     });
 
     it("signs out one device without affecting other sessions", async () => {
@@ -251,8 +259,8 @@ describe("account", () => {
 
       await signOut(auth, phone);
 
-      expect(await getCurrentUser(auth, phone)).toBeNull();
-      expect((await getCurrentUser(auth, laptop))?.email).toBe(details.email);
+      expect(await getCurrentUser({ auth, db: database.db }, phone)).toBeNull();
+      expect((await getCurrentUser({ auth, db: database.db }, laptop))?.email).toBe(details.email);
     });
 
     it("keeps a session alive for 30 days, renewed while it is used", async () => {
@@ -260,13 +268,13 @@ describe("account", () => {
       const { cookies } = await signedUp();
 
       vi.setSystemTime(new Date(Date.now() + 20 * DAY));
-      expect(await getCurrentUser(auth, cookies)).not.toBeNull(); // used on day 20: renewed
+      expect(await getCurrentUser({ auth, db: database.db }, cookies)).not.toBeNull(); // used on day 20: renewed
 
       vi.setSystemTime(new Date(Date.now() + 25 * DAY));
-      expect(await getCurrentUser(auth, cookies)).not.toBeNull(); // day 45, 25 days after last use
+      expect(await getCurrentUser({ auth, db: database.db }, cookies)).not.toBeNull(); // day 45, 25 days after last use
 
       vi.setSystemTime(new Date(Date.now() + 31 * DAY));
-      expect(await getCurrentUser(auth, cookies)).toBeNull(); // 31 days unused: expired
+      expect(await getCurrentUser({ auth, db: database.db }, cookies)).toBeNull(); // 31 days unused: expired
     });
   });
 });

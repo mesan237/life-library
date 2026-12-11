@@ -39,6 +39,9 @@
 {#if data.justDeleted}
   <p class="toast" role="status">Discovery deleted.</p>
 {/if}
+{#if data.deletionCancelled}
+  <p class="toast" role="status">Deletion cancelled. Your account stays as it was.</p>
+{/if}
 
 {#if data.total === 0}
   <div class="empty">

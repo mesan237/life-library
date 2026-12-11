@@ -73,6 +73,36 @@
   </p>
 </section>
 
+<section class="panel" aria-labelledby="delete-title">
+  <h2 id="delete-title">Delete my account</h2>
+  <p>
+    Your account and everything in it will be deleted after 14 days. Until then you can cancel by
+    signing in. You may want to <a
+      href={resolve("/(app)/settings/export")}
+      download
+      data-sveltekit-reload
+    >
+      export your data
+    </a> first.
+  </p>
+  <form method="POST" action="?/deleteAccount" onsubmit={forgetOfflinePages}>
+    {#if form?.deleteMessage}
+      <p class="error" role="alert">{form.deleteMessage}</p>
+    {/if}
+    <label for="confirmation">Type DELETE to confirm</label>
+    <input
+      type="text"
+      id="confirmation"
+      name="confirmation"
+      autocomplete="off"
+      autocapitalize="characters"
+      spellcheck="false"
+      required
+    />
+    <p><button type="submit" class="danger">Delete my account</button></p>
+  </form>
+</section>
+
 <section class="panel">
   <p>Signed in as <strong>{data.email}</strong></p>
   <form method="POST" action="?/signOut" onsubmit={forgetOfflinePages}>
@@ -83,6 +113,10 @@
 <p><a href={resolve("/services")}>Services we use</a></p>
 
 <style>
+  .danger {
+    background: var(--danger);
+    color: var(--surface);
+  }
   .button {
     display: inline-flex;
     align-items: center;

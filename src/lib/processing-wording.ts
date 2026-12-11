@@ -18,6 +18,7 @@ export const STEP_LABELS = {
 /** User-facing message for each reason code (AI spec §4). */
 export const REASON_MESSAGES: Record<string, string> = {
   ai_off: "AI is turned off.",
+  account_deletion: "Not processed: your account was scheduled for deletion.",
   quota_reached: "You've used this month's AI budget.",
   global_cap_reached: "Processing is paused for everyone for a while. Your Discovery is safe.",
   content_not_found: "This page doesn't exist any more.",

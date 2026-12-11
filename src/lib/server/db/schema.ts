@@ -100,6 +100,20 @@ export const verifications = pgTable(
   (table) => [index().on(table.identifier)]
 );
 
+/**
+ * A requested account deletion (ticket 22, P30): the account and everything it owns
+ * is purged at `scheduledFor`, 14 days after the request, unless cancelled first.
+ * Scheduling again after a cancellation reuses the row.
+ */
+export const accountDeletions = pgTable("account_deletions", {
+  userId: text()
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  requestedAt: timestamp({ withTimezone: true }).notNull(),
+  scheduledFor: timestamp({ withTimezone: true }).notNull(),
+  cancelledAt: timestamp({ withTimezone: true }),
+});
+
 /** Single-use beta invitation codes, created by the operator script (M1 spec, Invitations). */
 export const invitations = pgTable("invitations", {
   id: text().primaryKey(),
@@ -360,14 +374,16 @@ export const claims = pgTable(
 
 // AI gateway -----------------------------------------------------------------
 
-/** One row per model call, successful or not (AI spec §1, Metering). Never holds prompt or response text. */
+/**
+ * One row per model call, successful or not (AI spec §1, Metering). Never holds prompt or response text.
+ * When an account is purged its rows stay without a user (ticket 22), so this month's
+ * global spending still counts them.
+ */
 export const aiUsage = pgTable(
   "ai_usage",
   {
     id: text().primaryKey(),
-    userId: text()
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    userId: text().references(() => users.id, { onDelete: "set null" }),
     task: text().notNull(),
     model: text().notNull(),
     inputTokens: integer().notNull(),

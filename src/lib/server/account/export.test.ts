@@ -3,24 +3,18 @@ import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
 import { is } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as schema from "../db/schema";
-import { accounts, aiUsage, evaluations, evidence, sessions } from "../db/schema";
-import {
-  addNote,
-  addTags,
-  captureText,
-  captureUrl,
-  saveClaims,
-  type LibraryDependencies,
-} from "../library";
+import type { LibraryDependencies } from "../library";
 import { createExtractionRun, createSteps } from "../processing";
 import { createFakeClock, type FakeClock } from "../testing/fake-clock";
 import { createTestDatabase, type TestDatabase } from "../testing/test-db";
+import { seedLibrary } from "../testing/seed-library";
 import { createTestUser } from "../testing/users";
 import { EXPORT_EXCLUDED_TABLES, exportUserData, type UserExport } from "./index";
 
 /** Where each user-owned table appears in the export. */
 const EXPORTED_TABLES = {
   users: "account, settings",
+  account_deletions: "account.deletion",
   captures: "captures",
   sources: "sources",
   categories: "categories",
@@ -58,102 +52,6 @@ describe("account: data export", () => {
     await database.close();
   });
 
-  /** A library touching every kind of record, with `marker` in its texts. */
-  async function seed(userId: string, marker: string) {
-    const db = database.db;
-    const captured = await captureText(library, userId, {
-      text: `${marker} Morning light helps me wake up.`,
-      note: `${marker} note at capture`,
-      idempotencyKey: randomUUID(),
-      source: { name: `${marker} Grandma`, kind: "person", url: "" },
-    });
-    if (!captured.ok || !captured.discoveryId) throw new Error("capture failed");
-    const discoveryId = captured.discoveryId;
-    clock.advance(60_000);
-    await addNote(library, userId, discoveryId, `${marker} second note`);
-    await addTags(library, userId, discoveryId, `${marker}-sleep, habits`);
-    const [claimId] =
-      (await saveClaims(library, userId, discoveryId, {
-        language: "en",
-        claims: [
-          { text: `${marker} Morning light advances the body clock.`, riskLevel: "low" },
-          { text: `${marker} It replaces sleep.`, riskLevel: "elevated" },
-        ],
-      })) ?? [];
-    const evaluationId = randomUUID();
-    await db.insert(evaluations).values({
-      id: evaluationId,
-      userId,
-      claimId: claimId ?? "",
-      status: "completed",
-      verdict: "some_support",
-      explanation: `${marker} explanation`,
-      queries: ["morning light circadian"],
-      model: "anthropic:claude-haiku-5-5",
-      nextAttemptAt: clock.now(),
-      createdAt: clock.now(),
-      updatedAt: clock.now(),
-      completedAt: clock.now(),
-    });
-    await db.insert(evidence).values({
-      id: randomUUID(),
-      userId,
-      evaluationId,
-      position: 0,
-      provider: "openalex",
-      providerId: `W${marker}`,
-      title: `${marker} Light and the circadian clock`,
-      authors: ["A. Author"],
-      year: 2020,
-      venue: "Journal",
-      url: "https://example.org/paper",
-      excerpt: "Bright light in the morning…",
-      retrievedAt: clock.now(),
-    });
-    clock.advance(60_000);
-    const url = await captureUrl(library, userId, {
-      url: `https://example.org/${marker.toLowerCase()}/article`,
-      note: "",
-      transcript: "",
-      idempotencyKey: randomUUID(),
-    });
-    if (!url.ok) throw new Error("URL capture failed");
-    const usage = (createdAt: string, costUsd: number) => ({
-      id: randomUUID(),
-      userId,
-      task: "summarize",
-      model: "anthropic:claude-haiku-5-5",
-      inputTokens: 100,
-      outputTokens: 20,
-      costUsd,
-      outcome: "ok",
-      createdAt: new Date(createdAt),
-    });
-    await db
-      .insert(aiUsage)
-      .values([
-        usage("2026-11-30T23:00:00Z", 0.001),
-        usage("2026-12-01T00:30:00Z", 0.002),
-        usage("2026-12-10T10:00:00Z", 0.003),
-      ]);
-    // Secrets that must never be exported.
-    await db.insert(accounts).values({
-      id: randomUUID(),
-      userId,
-      accountId: userId,
-      providerId: "credential",
-      password: `${marker}-PASSWORD-HASH`,
-      accessToken: `${marker}-ACCESS-TOKEN`,
-    });
-    await db.insert(sessions).values({
-      id: randomUUID(),
-      userId,
-      token: `${marker}-SESSION-TOKEN`,
-      expiresAt: new Date("2027-01-10T00:00:00Z"),
-    });
-    return { discoveryId, sourceId: url.sourceId };
-  }
-
   let userA: string;
   let userB: string;
   let exported: UserExport;
@@ -162,8 +60,8 @@ describe("account: data export", () => {
   beforeAll(async () => {
     userA = await createTestUser(database.db);
     userB = await createTestUser(database.db);
-    seeded = await seed(userA, "ALPHA");
-    await seed(userB, "BRAVO");
+    seeded = await seedLibrary({ library, clock }, userA, "ALPHA");
+    await seedLibrary({ library, clock }, userB, "BRAVO");
     clock.set(new Date("2026-12-11T09:00:00Z"));
     const result = await exportUserData(database.db, userA, clock.now());
     if (!result) throw new Error("no export");

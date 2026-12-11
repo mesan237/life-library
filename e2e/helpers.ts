@@ -8,7 +8,10 @@ const invitations = () => readFileSync("e2e/.state/invitations.txt", "utf8").tri
  * Signs up a new account. Each test passes its own slot (0 to 9), so tests running
  * in parallel, repeated or retried never reuse a single-use invitation code.
  */
-export async function signUp(page: Page, slot: number) {
+export async function signUp(
+  page: Page,
+  slot: number
+): Promise<{ email: string; password: string }> {
   const { repeatEachIndex, retry } = test.info();
   const code = invitations()[slot + 10 * repeatEachIndex + 100 * retry] ?? "";
   const email = `e2e-${crypto.randomUUID()}@example.org`;
@@ -24,6 +27,7 @@ export async function signUp(page: Page, slot: number) {
   }).toPass({ timeout: 15_000 });
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page).toHaveURL(/\/library/);
+  return { email, password: "correct horse battery" };
 }
 
 /** Waits until the service worker controls the page and has kept the offline pages. */
