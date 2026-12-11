@@ -2,7 +2,7 @@
 //   npm run invite            → 1 code
 //   npm run invite -- 5       → 5 codes
 import { createInvitations, formatInvitationCode } from "../src/lib/server/account";
-import { connectDatabase } from "../src/lib/server/db";
+import { CONNECTION_LIMITS, connectDatabase } from "../src/lib/server/db";
 
 const count = Number(process.argv[2] ?? "1");
 if (!Number.isInteger(count) || count < 1 || count > 100) {
@@ -16,7 +16,9 @@ if (!url) {
   process.exit(1);
 }
 
-const { db, close } = await connectDatabase(url);
+const { db, close } = await connectDatabase(url, {
+  maxConnections: CONNECTION_LIMITS.script.db,
+});
 const codes = await createInvitations(db, count);
 await close();
 for (const code of codes) console.log(formatInvitationCode(code));

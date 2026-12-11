@@ -1,0 +1,52 @@
+# Life Library on Fly.io (ticket 23, ADR 0003, docs/RUNBOOK.md).
+# Replace "life-library" below with the app name you created, in all three places.
+app = "life-library"
+primary_region = "yyz"
+kill_signal = "SIGTERM"
+kill_timeout = "30s"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[deploy]
+  # Runs once in a temporary Machine with the new image, before any Machine is
+  # updated. If it fails, the deploy stops and the old version keeps running.
+  release_command = "node --import tsx src/lib/server/db/migrate.ts"
+  strategy = "rolling"
+
+# Values that are not secret. Secrets (DATABASE_URL, BETTER_AUTH_SECRET,
+# ANTHROPIC_API_KEY, optional OPENALEX_API_KEY and NCBI_API_KEY) are set with
+# `fly secrets set` and never written here.
+[env]
+  PORT = "3000"
+  ORIGIN = "https://life-library.fly.dev"
+  BETTER_AUTH_URL = "https://life-library.fly.dev"
+  AI_MODEL = "anthropic:claude-haiku-5-5"
+  AI_USER_MONTHLY_BUDGET_USD = "1"
+  # Below the USD 10/month hard limit set in the Anthropic console (P6).
+  AI_GLOBAL_MONTHLY_CAP_USD = "8"
+
+[processes]
+  web = "node build"
+  worker = "node --import tsx src/worker/main.ts"
+
+[http_service]
+  processes = ["web"]
+  internal_port = 3000
+  force_https = true
+  # Always on: beta testers don't wait for a cold start.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/health"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "15s"
+
+[[vm]]
+  processes = ["web", "worker"]
+  size = "shared-cpu-1x"
+  memory = "512mb"

@@ -53,10 +53,9 @@ Accepted 2026-12-04. Reasons and the alternatives considered are in the linked A
 | Extraction | Mozilla Readability (articles), unpdf (PDFs), YouTube oEmbed plus a transcript pasted by the user | P5 |
 | Email | Resend | ADR 0003 |
 | Hosting | Fly.io, Toronto (`yyz`): app, worker, and Managed Postgres | ADR 0003 |
-| Backups | Fly MPG's built-in backups plus a nightly `pg_dump` to separate object storage | ADR 0003 |
+| Backups | Fly MPG's built-in backups plus a nightly encrypted `pg_dump` to Backblaze B2, Toronto (CA-East) | ADR 0003, [ADR 0006](adr/0006-backups-on-backblaze-b2-and-logs-without-monitoring.md) |
+| Logs | JSON lines without user content, read with `fly logs`; no error-monitoring service during the beta | ADR 0006 |
 
 ## Pending decisions
 
 - Whether Postgres row-level security is added as a second layer of per-user isolation (M1 design)
-- Object storage provider for the nightly backups
-- Logging and error monitoring

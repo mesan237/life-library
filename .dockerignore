@@ -1,0 +1,17 @@
+# Never send secrets, local data or build leftovers to the image build.
+.env
+.env.*
+!.env.example
+.data
+.git
+.github
+.claude
+.svelte-kit
+build
+node_modules
+test-results
+playwright-report
+e2e/.state
+ops
+docs
+*.log

@@ -15,6 +15,7 @@ A knowledge and lifestyle improvement app. People capture useful discoveries fro
 | [docs/AI_SPEC.md](docs/AI_SPEC.md) | M1 AI tasks: inputs, output schemas, prompt rules and checks |
 | [docs/DOMAIN_MODEL.md](docs/DOMAIN_MODEL.md) | How the concepts relate, their lifecycles, and the rules that always hold |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Architecture principles and the chosen stack |
+| [docs/RUNBOOK.md](docs/RUNBOOK.md) | Operations: deploy, roll back, back up, restore, invite testers |
 | [docs/adr/](docs/adr/) | Architecture decision records for significant, hard-to-reverse choices |
 | [docs/handoffs/](docs/handoffs/) | Exchanges with Product HQ |
 | [docs/tickets/](docs/tickets/) | Specs and implementation tickets |

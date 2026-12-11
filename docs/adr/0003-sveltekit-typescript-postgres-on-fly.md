@@ -17,4 +17,4 @@ The deciding factor is the AI pipeline, the riskiest part of the product. The Ve
 - English and French full-text search use Postgres's built-in text-search dictionaries plus `unaccent` (supported on Fly MPG).
 - Fly Managed Postgres documents that backups exist but not how long they are kept, so a nightly `pg_dump` to separate object storage is part of the M1 operations work.
 - African users connect to a server in Toronto. Fly has no managed Postgres in Africa, so the small-bundle requirement (P14) also limits how much slower the app feels there.
-- Development cost is USD 0 (local Postgres). The beta costs about USD 5 per month.
+- Development cost is USD 0 (local Postgres). The beta costs about USD 10 to 12 per month: the Managed Postgres Developer plan (USD 4) and two small always-on Machines for the app and the worker (corrected 2026-12-11, ticket 23; the first estimate of USD 5 predated Fly's current Postgres prices). AI spending is separate and capped (P6).

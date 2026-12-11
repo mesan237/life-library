@@ -1,12 +1,23 @@
 // Worker process entry point: `npm run worker`. Runs beside the web process (ADR 0003).
 import { createModelProvider, parseAiLimits, parseModelConfig } from "../lib/server/ai";
 import { systemClock } from "../lib/server/clock";
-import { connectDatabase } from "../lib/server/db";
+import { CONNECTION_LIMITS, connectDatabase } from "../lib/server/db";
 import { createEvidenceSearch } from "../lib/server/evaluation";
 import { createHttpFetcher } from "../lib/server/fetcher";
 import { log } from "../lib/server/log";
 import { bossQueue, registerProcessingWorker } from "../lib/server/processing/queue";
 import { startWorker } from "./start-worker";
+
+// Node's default prints the whole error, and a failed query's message carries its
+// parameters, which can be a user's text: log only the error's class (ticket 23).
+function exitOnUnexpected(event: string) {
+  return (error: unknown) => {
+    log.error(event, { category: error instanceof Error ? error.name : "unknown" });
+    process.exit(1);
+  };
+}
+process.on("uncaughtException", exitOnUnexpected("worker.uncaught_exception"));
+process.on("unhandledRejection", exitOnUnexpected("worker.unhandled_rejection"));
 
 const connectionString = process.env["DATABASE_URL"];
 if (!connectionString) {
@@ -31,8 +42,10 @@ const limits = parseAiLimits({
   globalMonthlyCapUsd: process.env["AI_GLOBAL_MONTHLY_CAP_USD"],
 });
 
-const { db, close } = await connectDatabase(connectionString);
-const boss = await startWorker({ connectionString });
+const { db, close } = await connectDatabase(connectionString, {
+  maxConnections: CONNECTION_LIMITS.worker.db,
+});
+const boss = await startWorker({ connectionString, max: CONNECTION_LIMITS.worker.queue });
 await registerProcessingWorker(boss, {
   db,
   clock: systemClock,

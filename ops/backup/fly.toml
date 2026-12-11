@@ -1,0 +1,13 @@
+# The backup job's own Fly app (docs/RUNBOOK.md, "Backups"). It has no
+# services. From the repository root, build and push the image with
+#   fly deploy ops/backup --build-only --push --image-label latest
+# and run it on a schedule with `fly machine run ... --schedule daily`.
+app = "life-library-backup"
+primary_region = "yyz"
+
+# `fly console --config ops/backup/fly.toml` opens a shell in a temporary
+# Machine of this app (for restores) instead of running a backup.
+console_command = "/bin/bash"
+
+[build]
+  dockerfile = "Dockerfile"
