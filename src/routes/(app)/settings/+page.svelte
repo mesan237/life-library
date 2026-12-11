@@ -59,6 +59,20 @@
   <p><label for="quota" class="quota-text"><QuotaNotice {...data.quota} /></label></p>
 </section>
 
+<section class="panel" aria-labelledby="export-title">
+  <h2 id="export-title">Your data</h2>
+  <p>
+    Download everything you have in Life Library as one JSON file: your Captures, Discoveries,
+    Notes, Sources, Categories, Tags, Claims, Evaluations and their evidence, and your settings.
+  </p>
+  <!-- A full load (not client routing) so the browser downloads the file. -->
+  <p>
+    <a class="button" href={resolve("/(app)/settings/export")} download data-sveltekit-reload>
+      Export my data
+    </a>
+  </p>
+</section>
+
 <section class="panel">
   <p>Signed in as <strong>{data.email}</strong></p>
   <form method="POST" action="?/signOut" onsubmit={forgetOfflinePages}>
@@ -69,6 +83,17 @@
 <p><a href={resolve("/services")}>Services we use</a></p>
 
 <style>
+  .button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0.5rem 1.25rem;
+    border-radius: 8px;
+    background: var(--accent);
+    color: #fff;
+    font-weight: 600;
+    text-decoration: none;
+  }
   h2 {
     font-size: 1.1rem;
     margin-top: 0;

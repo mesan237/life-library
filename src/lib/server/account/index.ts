@@ -10,6 +10,13 @@ import { generateInvitationCode } from "./invitation-code";
 
 export { createAuth, type Auth } from "./auth";
 export { formatInvitationCode } from "./invitation-code";
+export {
+  exportUserData,
+  EXPORT_EXCLUDED_TABLES,
+  EXPORT_FORMAT,
+  EXPORT_FORMAT_VERSION,
+  type UserExport,
+} from "./export";
 
 export type Language = "en" | "fr";
 
