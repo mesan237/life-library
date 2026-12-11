@@ -55,7 +55,7 @@ test("a share made offline is queued and sent once when back online", async ({ p
 
   await context.setOffline(false);
   await page.goto("/capture/queue");
-  await expect(page.getByText("Nothing is waiting.")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Nothing is waiting.")).toBeVisible({ timeout: 30_000 });
 
   await page.goto("/sources");
   await expect(page.getByText("example.invalid/offline-share")).toHaveCount(1);

@@ -24,6 +24,7 @@ import { createEvidenceSearch } from "./evaluation";
 import { createHttpFetcher } from "./fetcher";
 import type { LibraryDependencies } from "./library";
 import { log } from "./log";
+import { logOnlyMailer, type Mailer } from "./mailer";
 import { createExtractionRun, createSteps, type ProcessingQueue } from "./processing";
 import { bossQueue, createProcessingQueues, registerProcessingWorker } from "./processing/queue";
 
@@ -33,6 +34,8 @@ type App = {
   clock: Clock;
   queue: ProcessingQueue;
   limits: AiLimits;
+  /** No email service until ticket 03 connects Resend: messages are not sent. */
+  mailer: Mailer;
   /** Library dependencies wired so each new Discovery gets its processing steps. */
   library: LibraryDependencies;
 };
@@ -109,7 +112,7 @@ export function getApp(): Promise<App> {
         await createExtractionRun(tx, created, clock.now());
       },
     };
-    return { db, auth, clock, queue, limits, library };
+    return { db, auth, clock, queue, limits, library, mailer: logOnlyMailer };
   })();
   return app;
 }
@@ -121,5 +124,7 @@ export function getApp(): Promise<App> {
  */
 export function requireUser(locals: App.Locals): CurrentUser {
   if (!locals.user) redirect(303, "/sign-in");
+  // While the account is scheduled for deletion, only the deletion page is open (ticket 22).
+  if (locals.user.deletionScheduledFor) redirect(303, "/deletion");
   return locals.user;
 }

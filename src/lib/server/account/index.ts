@@ -2,14 +2,24 @@
 // Other modules use only what this file exports (ARCHITECTURE, principle 1).
 import { randomUUID } from "node:crypto";
 import { isAPIError } from "better-auth/api";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import type { Database } from "../db";
-import { invitations, users } from "../db/schema";
+import { accountDeletions, invitations, users } from "../db/schema";
 import { AUTH_ERROR, type Auth } from "./auth";
+import { getDeletionSchedule } from "./deletion";
 import { generateInvitationCode } from "./invitation-code";
 
 export { createAuth, type Auth } from "./auth";
 export { formatInvitationCode } from "./invitation-code";
+export {
+  cancelDeletion,
+  DELETION_GRACE_DAYS,
+  formatDeletionDate,
+  getDeletionSchedule,
+  purgeDueAccounts,
+  scheduleDeletion,
+  type DeletionDependencies,
+} from "./deletion";
 export {
   exportUserData,
   EXPORT_EXCLUDED_TABLES,
@@ -28,6 +38,8 @@ export type Settings = {
 export type CurrentUser = Settings & {
   id: string;
   email: string;
+  /** Set while the account is scheduled for deletion (ticket 22): only the deletion page is open. */
+  deletionScheduledFor: Date | null;
 };
 
 export type SignUpInput = {
@@ -135,7 +147,7 @@ export async function signOut(auth: Auth, requestHeaders: Headers): Promise<Head
 
 /** The signed-in user for this request, or null. Every operation on user data starts here. */
 export async function getCurrentUser(
-  auth: Auth,
+  { auth, db }: { auth: Auth; db: Database },
   requestHeaders: Headers
 ): Promise<CurrentUser | null> {
   const session = await auth.api.getSession({ headers: requestHeaders });
@@ -146,16 +158,33 @@ export async function getCurrentUser(
     email: user.email,
     aiEnabled: user.aiEnabled,
     preferredLanguage: user.preferredLanguage === "fr" ? "fr" : "en",
+    deletionScheduledFor: await getDeletionSchedule(db, user.id),
   };
 }
 
-/** Settings of one user, for code that runs without a request (the worker). */
-export async function getSettings(db: Database, userId: string): Promise<Settings | null> {
+/**
+ * Settings of one user, for code that runs without a request (the worker).
+ * `deletionScheduled`: no AI work runs for an account scheduled for deletion (ticket 22).
+ */
+export async function getSettings(
+  db: Database,
+  userId: string
+): Promise<(Settings & { deletionScheduled: boolean }) | null> {
   const [row] = await db
-    .select({ aiEnabled: users.aiEnabled, preferredLanguage: users.preferredLanguage })
+    .select({
+      aiEnabled: users.aiEnabled,
+      preferredLanguage: users.preferredLanguage,
+      deletionScheduledFor: accountDeletions.scheduledFor,
+    })
     .from(users)
+    .leftJoin(
+      accountDeletions,
+      and(eq(accountDeletions.userId, users.id), isNull(accountDeletions.cancelledAt))
+    )
     .where(eq(users.id, userId));
-  return row ?? null;
+  if (!row) return null;
+  const { deletionScheduledFor, ...settings } = row;
+  return { ...settings, deletionScheduled: deletionScheduledFor !== null };
 }
 
 /** Saves the user's settings (stories 8–10). Returns false if the user does not exist. */

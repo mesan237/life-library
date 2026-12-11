@@ -2,7 +2,13 @@
   // UX spec §2: a thin banner when the device is offline, and when captures are
   // waiting on the device (it opens the queue). It also sends waiting captures
   // when the app opens and when the connection comes back (ticket 19).
-  import { listQueued, onQueueChange, sendQueued, setCurrentUser } from "#lib/capture-queue.ts";
+  import {
+    listQueued,
+    onQueueChange,
+    sendQueued,
+    SENDING_TIMEOUT_MS,
+    setCurrentUser,
+  } from "#lib/capture-queue.ts";
   import { beforeNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
@@ -17,9 +23,20 @@
     waiting = (await listQueued().catch(() => [])).length;
   }
 
+  let retry: ReturnType<typeof setTimeout> | undefined;
+
   function send() {
     if (!navigator.onLine) return;
-    void sendQueued().catch(() => undefined);
+    sendQueued()
+      .then((summary) => {
+        // Another page or the service worker was sending some: check again once
+        // their mark has expired, in case that send was cut off.
+        if (summary.busy > 0) {
+          clearTimeout(retry);
+          retry = setTimeout(send, SENDING_TIMEOUT_MS + 1_000);
+        }
+      })
+      .catch(() => undefined);
   }
 
   onMount(() => {
@@ -46,6 +63,7 @@
     addEventListener("online", goOnline);
     addEventListener("offline", goOffline);
     return () => {
+      clearTimeout(retry);
       stopWatching();
       removeEventListener("online", goOnline);
       removeEventListener("offline", goOffline);

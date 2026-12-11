@@ -7,6 +7,7 @@
 import { asc, eq, sql } from "drizzle-orm";
 import type { Database } from "../db";
 import {
+  accountDeletions,
   accounts,
   aiUsage,
   captures,
@@ -49,6 +50,7 @@ export async function exportUserData(db: Database, userId: string, now: Date) {
   if (!user) return null;
 
   const [
+    deletion,
     signInMethods,
     captureRows,
     sourceRows,
@@ -64,6 +66,14 @@ export async function exportUserData(db: Database, userId: string, now: Date) {
     evidenceRows,
     usageRows,
   ] = await Promise.all([
+    db
+      .select({
+        requestedAt: accountDeletions.requestedAt,
+        scheduledFor: accountDeletions.scheduledFor,
+        cancelledAt: accountDeletions.cancelledAt,
+      })
+      .from(accountDeletions)
+      .where(eq(accountDeletions.userId, userId)),
     db
       .select({ provider: accounts.providerId, createdAt: accounts.createdAt })
       .from(accounts)
@@ -248,6 +258,8 @@ export async function exportUserData(db: Database, userId: string, now: Date) {
       createdAt: user.createdAt,
       disclosureAcceptedAt: user.disclosureAcceptedAt,
       signInMethods,
+      /** The latest deletion request, if any (ticket 22). */
+      deletion: deletion[0] ?? null,
     },
     settings: { aiEnabled: user.aiEnabled, preferredLanguage: user.preferredLanguage },
     captures: captureRows,

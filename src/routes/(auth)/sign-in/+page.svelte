@@ -1,8 +1,15 @@
 <script lang="ts">
+  import LocalDate from "#lib/components/LocalDate.svelte";
   import { resolve } from "$app/paths";
+  import { page } from "$app/state";
   import type { PageProps } from "./$types";
 
   let { form }: PageProps = $props();
+
+  // After "Delete my account" (UX spec §3.11): the date the account will be deleted.
+  const deletionParam = page.url.searchParams.get("deletion");
+  const deletionDate =
+    deletionParam && !Number.isNaN(Date.parse(deletionParam)) ? new Date(deletionParam) : null;
 </script>
 
 <svelte:head>
@@ -10,6 +17,14 @@
 </svelte:head>
 
 <h1>Sign in</h1>
+
+{#if deletionDate}
+  <p class="panel" role="status">
+    Your account will be deleted on
+    <strong><LocalDate date={deletionDate} utc options={{ dateStyle: "long" }} /></strong>. Sign in
+    before then to cancel.
+  </p>
+{/if}
 
 <form method="POST">
   {#if form?.message}

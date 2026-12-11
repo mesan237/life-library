@@ -62,6 +62,7 @@ export { contentBlock, type Language, type TaskDefinition, type UserContext } fr
 /** Reason codes the gateway returns (AI spec §4). */
 export type GatewayFailure =
   | "ai_off"
+  | "account_deletion"
   | "quota_reached"
   | "global_cap_reached"
   | "provider_error"
@@ -90,7 +91,9 @@ export async function runTask<Input, Output>(
   input: Input,
   user: UserContext
 ): Promise<TaskResult<Output>> {
-  // Nothing is sent to the provider when the user turned AI off (story 8).
+  // Nothing is sent to the provider for an account scheduled for deletion (ticket 22)
+  // or when the user turned AI off (story 8).
+  if (user.deletionScheduled) return { ok: false, reason: "account_deletion" };
   if (!user.aiEnabled) return { ok: false, reason: "ai_off" };
 
   const { system, prompt } = task.prompt(input, user);

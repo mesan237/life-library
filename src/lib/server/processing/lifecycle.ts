@@ -25,6 +25,7 @@ const TRANSIENT: ReadonlySet<WorkReason> = new Set<WorkReason>([
 /** Reasons that skip work rather than fail it. */
 const SKIPPING: ReadonlySet<WorkReason> = new Set<WorkReason>([
   "ai_off",
+  "account_deletion",
   "quota_reached",
   "content_not_found",
   "content_blocked",

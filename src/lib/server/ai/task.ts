@@ -4,7 +4,13 @@ import type * as z from "zod";
 export type Language = "en" | "fr";
 
 /** Who the call is for: their id for metering, and the settings that shape the call. */
-export type UserContext = { id: string; aiEnabled: boolean; preferredLanguage: Language };
+export type UserContext = {
+  id: string;
+  aiEnabled: boolean;
+  preferredLanguage: Language;
+  /** The account is scheduled for deletion: no AI work runs (ticket 22). */
+  deletionScheduled?: boolean;
+};
 
 /** A named task: its prompt, the schemas for its output, and its budget. */
 export type TaskDefinition<Input, Output> = {

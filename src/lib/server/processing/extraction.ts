@@ -164,6 +164,7 @@ export async function runExtraction(
   ]);
   if (!settings || !capture) return null;
   // With AI off nothing is extracted, so the page is not fetched either.
+  if (settings.deletionScheduled) return fail("account_deletion");
   if (!settings.aiEnabled) return fail("ai_off");
 
   log.info("extraction.started", { kind: run.kind, retries: run.retries });

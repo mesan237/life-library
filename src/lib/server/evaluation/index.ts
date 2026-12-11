@@ -152,6 +152,7 @@ export async function runEvaluation(
   };
 
   // With AI off, nothing goes to the AI provider or the evidence APIs (M1 spec, Privacy).
+  if (settings.deletionScheduled) return fail("account_deletion");
   if (!settings.aiEnabled) return fail("ai_off");
 
   // 1. Write search queries.

@@ -26,7 +26,9 @@ function readFields(body: unknown): CaptureFields | null {
 }
 
 export const POST: RequestHandler = async ({ locals, request }) => {
-  if (!locals.user) return Response.json({ ok: false, reason: "signed_out" }, { status: 401 });
+  // An account scheduled for deletion takes no new captures: they wait on the device.
+  if (!locals.user || locals.user.deletionScheduledFor)
+    return Response.json({ ok: false, reason: "signed_out" }, { status: 401 });
 
   const body: unknown = await request.json().catch(() => null);
   const fields = readFields(body);
