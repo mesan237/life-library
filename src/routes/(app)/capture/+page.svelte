@@ -1,8 +1,10 @@
 <script lang="ts">
   import { enqueue, fieldsFromForm, SYNC_TAG } from "#lib/capture-queue.ts";
+  import { captureTextFromShare, readShare } from "#lib/share.ts";
   import { SOURCE_KIND_LABELS } from "#lib/source-kinds.ts";
   import { youtubeVideoId } from "#lib/youtube.ts";
   import { resolve } from "$app/paths";
+  import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { onMount, tick } from "svelte";
   import type { PageProps } from "./$types";
@@ -12,8 +14,12 @@
 
   // UX spec §3.3: the transcript field appears for YouTube links. Without
   // JavaScript it is always shown, so the form still works.
+  // Ticket 20: the Android share target opens Capture with ?title=&text=&url=. It is read
+  // from the address, not the server, so a share also fills the copy kept for offline use.
+  // Nothing takes focus, so the keyboard stays closed (UX spec §3.3).
+  const shared = readShare(page.url.searchParams);
   // svelte-ignore state_referenced_locally
-  let text = $state(form?.text ?? "");
+  let text = $state(form?.text ?? (shared ? captureTextFromShare(shared) : ""));
   let hydrated = $state(false);
   // svelte-ignore state_referenced_locally
   let idempotencyKey = $state(form?.idempotencyKey ?? data.idempotencyKey);
@@ -55,6 +61,8 @@
     text = "";
     idempotencyKey = crypto.randomUUID();
     savedOnDevice = false;
+    // Leave the share's address, so reopening the page doesn't fill it again.
+    if (shared) void goto(resolve("/(app)/capture"), { shallow: true, replace: true, state: {} });
     await tick();
     savedOnDevice = true;
     textBox?.focus();

@@ -1,45 +1,13 @@
 // Ticket 19: capture offline, go back online, and find exactly one Discovery.
-import { expect, test, type Page } from "@playwright/test";
-import { readFileSync } from "node:fs";
-
-const invitations = () => readFileSync("e2e/.state/invitations.txt", "utf8").trim().split("\n");
-
-async function signUp(page: Page, code: string) {
-  await page.goto("/sign-up");
-  await page.getByLabel("Invitation code").fill(code);
-  await page.getByLabel("Email").fill(`offline-${String(Date.now())}@example.org`);
-  await page.getByLabel("Password").fill("correct horse battery");
-  await page.locator('input[name="acceptedDisclosure"]').check();
-  await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page).toHaveURL(/\/library/);
-}
-
-/** Waits until the service worker controls the page and has kept the offline pages. */
-async function waitForOfflineReady(page: Page) {
-  await page.evaluate(async () => {
-    await navigator.serviceWorker.ready;
-    if (!navigator.serviceWorker.controller) {
-      await new Promise((resolve) => {
-        navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true });
-      });
-    }
-  });
-  await expect
-    .poll(() =>
-      page.evaluate(async () => {
-        const cache = await caches.open("pages");
-        return (await cache.keys()).map((request) => new URL(request.url).pathname).sort();
-      })
-    )
-    .toEqual(["/capture", "/capture/queue"]);
-}
+import { expect, test } from "@playwright/test";
+import { signUp, waitForOfflineReady } from "./helpers";
 
 test("a capture made offline is sent once when the connection returns", async ({
   page,
   context,
 }) => {
   const text = `Offline thought ${String(Date.now())}`;
-  await signUp(page, invitations()[0] ?? "");
+  await signUp(page, 0);
   await waitForOfflineReady(page);
 
   await context.setOffline(true);
@@ -72,7 +40,7 @@ test("a capture whose send fails while the device seems online is kept and sent"
   context,
 }) => {
   const text = `Flaky network thought ${String(Date.now())}`;
-  await signUp(page, invitations()[2] ?? "");
+  await signUp(page, 2);
   await waitForOfflineReady(page);
 
   // The device reports a connection, but the Capture form's request never arrives.
@@ -95,7 +63,7 @@ test("a capture whose send fails while the device seems online is kept and sent"
 
 test("a capture replayed with the same key is stored once", async ({ page }) => {
   const text = `Replayed thought ${String(Date.now())}`;
-  await signUp(page, invitations()[1] ?? "");
+  await signUp(page, 1);
 
   const body = {
     text,
