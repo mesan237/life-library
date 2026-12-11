@@ -54,8 +54,10 @@
 
   // Offline, in-app navigation can't fetch the next page's data. Load the page
   // instead, so the service worker can show its kept copy or "You're offline".
-  beforeNavigate(({ to, type, cancel }) => {
-    if (navigator.onLine || !to || type === "leave" || to.url.origin !== location.origin) return;
+  // A shallow navigation loads nothing, so it is left alone.
+  beforeNavigate(({ to, type, shallow, cancel }) => {
+    if (navigator.onLine || shallow || !to || type === "leave") return;
+    if (to.url.origin !== location.origin) return;
     cancel();
     location.href = to.url.href;
   });

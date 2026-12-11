@@ -1,5 +1,5 @@
 // Starts the production build for the Playwright tests: a fresh PGlite database,
-// one invitation code (written to e2e/.state/invitation.txt for the tests), the
+// invitation codes (written to e2e/.state/invitation.txt for the tests), the
 // fake model, and `node build` on port 4173. Run `npm run build` first.
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -14,7 +14,7 @@ const databaseUrl = `pglite:${mkdtempSync(join(tmpdir(), "life-library-e2e-"))}`
 
 // A PGlite folder can't be shared between processes: create the code, then close.
 const { db, close } = await connectDatabase(databaseUrl);
-const codes = await createInvitations(db, 5);
+const codes = await createInvitations(db, 300);
 await close();
 mkdirSync("e2e/.state", { recursive: true });
 writeFileSync("e2e/.state/invitations.txt", codes.map(formatInvitationCode).join("\n"));
