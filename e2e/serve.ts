@@ -1,0 +1,37 @@
+// Starts the production build for the Playwright tests: a fresh PGlite database,
+// one invitation code (written to e2e/.state/invitation.txt for the tests), the
+// fake model, and `node build` on port 4173. Run `npm run build` first.
+import { spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInvitations, formatInvitationCode } from "../src/lib/server/account";
+import { connectDatabase } from "../src/lib/server/db";
+
+const PORT = "4173";
+const origin = `http://localhost:${PORT}`;
+const databaseUrl = `pglite:${mkdtempSync(join(tmpdir(), "life-library-e2e-"))}`;
+
+// A PGlite folder can't be shared between processes: create the code, then close.
+const { db, close } = await connectDatabase(databaseUrl);
+const codes = await createInvitations(db, 5);
+await close();
+mkdirSync("e2e/.state", { recursive: true });
+writeFileSync("e2e/.state/invitations.txt", codes.map(formatInvitationCode).join("\n"));
+
+const server = spawn(process.execPath, ["build"], {
+  stdio: "inherit",
+  env: {
+    ...process.env,
+    PORT,
+    ORIGIN: origin,
+    DATABASE_URL: databaseUrl,
+    BETTER_AUTH_URL: origin,
+    BETTER_AUTH_SECRET: "e2e-only-secret-not-used-anywhere-else-0000",
+    AI_MODEL: "fake:echo",
+  },
+});
+const stop = () => server.kill();
+process.on("SIGINT", stop);
+process.on("SIGTERM", stop);
+server.on("exit", (code) => process.exit(code ?? 0));

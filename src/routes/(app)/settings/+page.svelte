@@ -4,6 +4,13 @@
   import type { PageProps } from "./$types";
 
   let { data, form }: PageProps = $props();
+
+  // The Capture pages kept for offline use hold this account's data (its Sources).
+  // Captures still waiting stay on the device and are sent after the next sign-in.
+  function forgetOfflinePages() {
+    if ("serviceWorker" in navigator)
+      navigator.serviceWorker.controller?.postMessage("clear-pages");
+  }
 </script>
 
 <svelte:head>
@@ -54,7 +61,7 @@
 
 <section class="panel">
   <p>Signed in as <strong>{data.email}</strong></p>
-  <form method="POST" action="?/signOut">
+  <form method="POST" action="?/signOut" onsubmit={forgetOfflinePages}>
     <button type="submit">Sign out</button>
   </form>
 </section>

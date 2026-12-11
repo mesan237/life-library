@@ -27,3 +27,7 @@ jobs:
           BETTER_AUTH_SECRET: ci-build-placeholder-not-a-real-secret-000000
           BETTER_AUTH_URL: http://localhost:3000
       - run: npm run check:bundle
+      # End-to-end tests against the production build just made (ticket 19).
+      # e2e/serve.ts sets the run-time environment: PGlite and the fake model.
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e

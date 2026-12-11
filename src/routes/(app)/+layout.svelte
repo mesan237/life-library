@@ -1,9 +1,10 @@
 <script lang="ts">
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
+  import ConnectionBanner from "#lib/components/ConnectionBanner.svelte";
   import type { LayoutProps } from "./$types";
 
-  let { children }: LayoutProps = $props();
+  let { children, data }: LayoutProps = $props();
 
   // UX spec §2: bottom bar on phones, left rail from 768 px.
   const items = [
@@ -27,6 +28,7 @@
     {/each}
   </nav>
   <main>
+    <ConnectionBanner userId={data.userId} />
     {@render children()}
   </main>
 </div>
