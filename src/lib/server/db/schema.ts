@@ -114,6 +114,22 @@ export const accountDeletions = pgTable("account_deletions", {
   cancelledAt: timestamp({ withTimezone: true }),
 });
 
+/**
+ * Sign-in and password-reset attempts, for throttling (ticket 03). `key` is a
+ * SHA-256 hash of the email address or IP address, never the value itself.
+ * Rows older than a day are pruned by the worker's sweep.
+ */
+export const authAttempts = pgTable(
+  "auth_attempts",
+  {
+    id: text().primaryKey(),
+    action: text({ enum: ["sign_in", "password_reset"] }).notNull(),
+    key: text().notNull(),
+    attemptedAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (table) => [index().on(table.action, table.key, table.attemptedAt)]
+);
+
 /** Single-use beta invitation codes, created by the operator script (M1 spec, Invitations). */
 export const invitations = pgTable("invitations", {
   id: text().primaryKey(),

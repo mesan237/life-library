@@ -23,6 +23,8 @@ Steps marked **(first run: check)** were written from Fly's and Backblaze's docu
 1. Create a Fly.io account, add a payment method, and install `flyctl`. Then run `fly auth login`.
 2. In the Anthropic Console, create an API key for Life Library. On the Limits page, set a monthly spend limit of **USD 10** (P6). The app's own cap (`AI_GLOBAL_MONTHLY_CAP_USD = "8"` in `fly.toml`) stays below it, so the app stops first.
 3. Create a Backblaze account, choosing the **CA East** region when you sign up. The region is fixed per account.
+4. **Email (Resend).** You need your own domain: Resend only delivers to other people from a verified domain, and `fly.dev` can't be verified. In Resend, add the domain, create the DNS records it lists at your domain registrar, and wait until it shows as verified. Then create an API key with "Sending access". The sender is set as `MAIL_FROM`, for example `Life Library <hello@your-domain>`.
+5. **Google sign-in.** In Google Cloud Console, create a project. Configure the OAuth consent screen: External, app name Life Library, and the scopes `openid`, `email` and `profile` only. Then create an OAuth client ID of type "Web application" with this authorised redirect URI: `https://life-library.fly.dev/api/auth/callback/google`, plus `http://localhost:5173/api/auth/callback/google` for local development. While the consent screen is in "Testing", only the test users you list there can sign in. Publish it before inviting testers; these scopes don't need Google's review.
 
 ### 2. Database and app
 
@@ -37,8 +39,14 @@ In the Fly dashboard, open the cluster's Extensions page and enable **unaccent**
 fly mpg attach <cluster-id> -a life-library        # sets the DATABASE_URL secret
 fly secrets set -a life-library --stage \
   BETTER_AUTH_SECRET="$(openssl rand -base64 48)" \
-  ANTHROPIC_API_KEY=<key from step 1>
+  ANTHROPIC_API_KEY=<key from step 1> \
+  RESEND_API_KEY=<key from step 4> \
+  MAIL_FROM="Life Library <hello@your-domain>" \
+  GOOGLE_CLIENT_ID=<from step 5> \
+  GOOGLE_CLIENT_SECRET=<from step 5>
 # Optional: OPENALEX_API_KEY=<key>  NCBI_API_KEY=<key>
+# Without RESEND_API_KEY and MAIL_FROM, no email is sent (logged as mail.not_sent).
+# Without the two GOOGLE_ values, the Google buttons are hidden.
 ```
 
 Secrets go only into Fly. Never write them in `fly.toml`, `.env.example`, or anywhere else in the repository. `fly secrets list -a life-library` shows their names, not their values.
@@ -141,7 +149,7 @@ fly ssh console -a life-library -C "sh -c 'cd /app && node --import tsx scripts/
 
 This prints 5 single-use codes, between 1 and 100 per run. Send each tester one code. Sign-up needs a valid unused code.
 
-Until ticket 03 connects Resend, no email is sent. The account-deletion email is only logged as `mail.not_sent`, and there is no password reset by email.
+A tester who forgets their password uses "Forgot your password?" on the sign-in page. The link works for 1 hour, once.
 
 ## Logs
 
@@ -155,6 +163,8 @@ Events that need attention:
 | `web.start_failed`, `web.request_failed` | The web app couldn't start (often the database) or a request failed unexpectedly |
 | `worker.uncaught_exception`, `worker.unhandled_rejection`, `worker.pg_boss_error` | The worker crashed or lost its queue. Fly restarts a crashed worker |
 | `account.purge_failed` | An account past its grace period couldn't be deleted. The next sweep retries it |
+| `mail.send_failed` | Resend refused or didn't answer (`status` or `category` says which). Check the API key and the domain in Resend |
+| `mail.not_sent` | `RESEND_API_KEY` or `MAIL_FROM` is missing: emails are not sent |
 | `backup.failed` | Last night's backup didn't complete. Nothing was renamed to a final `.dump.age` name |
 
 ## Weekly checks

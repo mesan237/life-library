@@ -9,9 +9,13 @@ import {
   BETTER_AUTH_SECRET,
   BETTER_AUTH_URL,
   DATABASE_URL,
+  GOOGLE_CLIENT_ID,
+  GOOGLE_CLIENT_SECRET,
   GOOGLE_GENERATIVE_AI_API_KEY,
+  MAIL_FROM,
   NCBI_API_KEY,
   OPENALEX_API_KEY,
+  RESEND_API_KEY,
 } from "$app/env/private";
 import { redirect } from "@sveltejs/kit";
 import { sveltekitCookies } from "better-auth/svelte-kit";
@@ -24,7 +28,7 @@ import { createEvidenceSearch } from "./evaluation";
 import { createHttpFetcher } from "./fetcher";
 import type { LibraryDependencies } from "./library";
 import { log } from "./log";
-import { logOnlyMailer, type Mailer } from "./mailer";
+import { createResendMailer, logOnlyMailer, type Mailer } from "./mailer";
 import { createExtractionRun, createSteps, type ProcessingQueue } from "./processing";
 import { bossQueue, createProcessingQueues, registerProcessingWorker } from "./processing/queue";
 
@@ -34,8 +38,10 @@ type App = {
   clock: Clock;
   queue: ProcessingQueue;
   limits: AiLimits;
-  /** No email service until ticket 03 connects Resend: messages are not sent. */
+  /** Resend when RESEND_API_KEY and MAIL_FROM are set; otherwise emails are only logged. */
   mailer: Mailer;
+  /** Whether "Continue with Google" is offered (GOOGLE_CLIENT_ID and _SECRET set). */
+  googleEnabled: boolean;
   /** Library dependencies wired so each new Discovery gets its processing steps. */
   library: LibraryDependencies;
 };
@@ -109,11 +115,21 @@ export function getApp(): Promise<App> {
     });
     closeDatabase = close;
     const clock = systemClock;
+    const mailer =
+      RESEND_API_KEY && MAIL_FROM
+        ? createResendMailer({ apiKey: RESEND_API_KEY, from: MAIL_FROM })
+        : logOnlyMailer;
+    const google =
+      GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET
+        ? { clientId: GOOGLE_CLIENT_ID, clientSecret: GOOGLE_CLIENT_SECRET }
+        : undefined;
     const auth = createAuth({
       db,
       secret: BETTER_AUTH_SECRET,
       baseURL: BETTER_AUTH_URL,
       plugins: [sveltekitCookies(getRequestEvent)],
+      mailer,
+      google,
     });
     const limits = parseAiLimits({
       userMonthlyBudgetUsd: AI_USER_MONTHLY_BUDGET_USD,
@@ -128,7 +144,7 @@ export function getApp(): Promise<App> {
         await createExtractionRun(tx, created, clock.now());
       },
     };
-    return { db, auth, clock, queue, limits, library, mailer: logOnlyMailer };
+    return { db, auth, clock, queue, limits, library, mailer, googleEnabled: google !== undefined };
   })().catch(async (error: unknown) => {
     // Forget a failed start (say, the database was still waking up) so the next
     // request tries again, instead of every request failing until a restart.

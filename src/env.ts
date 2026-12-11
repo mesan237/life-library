@@ -18,6 +18,25 @@ export const variables = defineEnvVars({
     description: "Public origin of the app, e.g. https://example.com",
     schema: z.url(),
   },
+  GOOGLE_CLIENT_ID: {
+    description:
+      'Google OAuth client id for "Continue with Google" (ticket 03). Without it and GOOGLE_CLIENT_SECRET, the Google buttons are hidden',
+    schema: z.string().optional(),
+  },
+  GOOGLE_CLIENT_SECRET: {
+    description: "Google OAuth client secret, with GOOGLE_CLIENT_ID",
+    schema: z.string().optional(),
+  },
+  RESEND_API_KEY: {
+    description:
+      "Resend API key for password reset and deletion emails. Without it and MAIL_FROM, emails are not sent (only logged as mail.not_sent)",
+    schema: z.string().optional(),
+  },
+  MAIL_FROM: {
+    description:
+      'Sender of those emails, on a domain verified in Resend, e.g. "Life Library <hello@example.com>"',
+    schema: z.string().optional(),
+  },
   AI_MODEL: {
     description:
       "Model for every AI task as provider:model, e.g. google:gemini-2.5-flash-lite or anthropic:claude-haiku-5-5. fake:echo is a stand-in for local development (PGlite only). Needed by the web app only with a PGlite database, where it also runs the worker",

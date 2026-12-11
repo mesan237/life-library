@@ -2,7 +2,9 @@
   import { resolve } from "$app/paths";
   import type { PageProps } from "./$types";
 
-  let { form }: PageProps = $props();
+  let { data, form }: PageProps = $props();
+
+  const message = $derived(form?.message ?? data.googleError);
 </script>
 
 <svelte:head>
@@ -12,11 +14,11 @@
 <h1>Create your account</h1>
 <p>Life Library is in a private beta, open by invitation only.</p>
 
-<form method="POST">
-  {#if form?.message}
+<form method="POST" action="?/create">
+  {#if message}
     <p class="error" role="alert">
-      {form.message}
-      {#if form.reason === "email_taken"}<a href={resolve("/(auth)/sign-in")}>Sign in</a>{/if}
+      {message}
+      {#if form?.reason === "email_taken"}<a href={resolve("/(auth)/sign-in")}>Sign in</a>{/if}
     </p>
   {/if}
 
@@ -29,7 +31,7 @@
     autocapitalize="characters"
     spellcheck="false"
     required
-    value={form?.invitationCode ?? ""}
+    defaultValue={form?.invitationCode ?? ""}
   />
 
   <label for="email">Email</label>
@@ -39,7 +41,7 @@
     type="email"
     autocomplete="email"
     required
-    value={form?.email ?? ""}
+    defaultValue={form?.email ?? ""}
   />
 
   <label for="password">Password</label>
@@ -70,6 +72,12 @@
   </section>
 
   <button type="submit">Create account</button>
+  {#if data.googleEnabled}
+    <p class="or">or, with the invitation code and confirmation above:</p>
+    <button type="submit" class="secondary" formaction="?/google" formnovalidate>
+      Continue with Google
+    </button>
+  {/if}
 </form>
 
 <p>Already have an account? <a href={resolve("/(auth)/sign-in")}>Sign in</a></p>
@@ -78,6 +86,9 @@
   h2 {
     font-size: 1.1rem;
     margin-top: 0;
+  }
+  .or {
+    margin-bottom: 0.25rem;
   }
   .checkbox {
     display: flex;

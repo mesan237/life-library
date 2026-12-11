@@ -3,13 +3,16 @@
 import { randomUUID } from "node:crypto";
 import { isAPIError } from "better-auth/api";
 import { and, eq, isNull } from "drizzle-orm";
+import type { Clock } from "../clock";
 import type { Database } from "../db";
 import { accountDeletions, invitations, users } from "../db/schema";
 import { AUTH_ERROR, type Auth } from "./auth";
+import { isThrottled, recordAttempt } from "./throttle";
 import { getDeletionSchedule } from "./deletion";
-import { generateInvitationCode } from "./invitation-code";
+import { generateInvitationCode, normalizeInvitationCode } from "./invitation-code";
 
-export { createAuth, type Auth } from "./auth";
+export { createAuth, resetLink, RESET_LINK_SECONDS, type Auth } from "./auth";
+export { pruneAuthAttempts, THROTTLE_RULES, type ThrottledAction } from "./throttle";
 export { formatInvitationCode } from "./invitation-code";
 export {
   cancelDeletion,
@@ -120,11 +123,22 @@ export async function signUp(
   }
 }
 
+/** What sign-in, password reset and Google sign-up need. */
+export type AuthDependencies = { auth: Auth; db: Database; clock: Clock };
+
+/**
+ * Signs in with email and password. Failed attempts are counted per email and
+ * per IP address (`clientIp`, null when unknown); past the limit the attempt is
+ * refused without checking the password (ticket 03).
+ */
 export async function signIn(
-  auth: Auth,
+  { auth, db, clock }: AuthDependencies,
   input: { email: string; password: string },
-  requestHeaders: Headers
-): Promise<AuthResult<"invalid_credentials">> {
+  requestHeaders: Headers,
+  clientIp: string | null
+): Promise<AuthResult<"invalid_credentials" | "throttled">> {
+  const attempter = { email: input.email, ip: clientIp };
+  if (await isThrottled(db, clock, "sign_in", attempter)) return { ok: false, reason: "throttled" };
   try {
     const { headers } = await auth.api.signInEmail({
       body: { email: input.email.trim(), password: input.password },
@@ -133,10 +147,114 @@ export async function signIn(
     });
     return { ok: true, headers };
   } catch (error) {
-    if (isAPIError(error) && error.statusCode < 500)
+    if (isAPIError(error) && error.statusCode < 500) {
+      await recordAttempt(db, clock, "sign_in", attempter);
       return { ok: false, reason: "invalid_credentials" };
+    }
     throw error;
   }
+}
+
+/**
+ * Emails a reset link when the address has an account. The outcome is the
+ * same whether or not it does, so nothing tells who has an account. Every
+ * request counts toward the limit (ticket 03).
+ */
+export async function requestPasswordReset(
+  { auth, db, clock }: AuthDependencies,
+  email: string,
+  clientIp: string | null
+): Promise<{ ok: true } | { ok: false; reason: "throttled" | "email_invalid" }> {
+  const trimmed = email.trim();
+  if (!/^[^\s@]+@[^\s@]+$/.test(trimmed)) return { ok: false, reason: "email_invalid" };
+  const attempter = { email: trimmed, ip: clientIp };
+  if (await isThrottled(db, clock, "password_reset", attempter)) {
+    return { ok: false, reason: "throttled" };
+  }
+  await recordAttempt(db, clock, "password_reset", attempter);
+  try {
+    await auth.api.requestPasswordReset({ body: { email: trimmed } });
+  } catch (error) {
+    // Better Auth's own email check is stricter than the one above.
+    if (isAPIError(error) && error.statusCode < 500) return { ok: false, reason: "email_invalid" };
+    throw error;
+  }
+  return { ok: true };
+}
+
+/** Sets a new password from a reset link's token; the token works once. Ends every session. */
+export async function resetPassword(
+  auth: Auth,
+  input: { token: string; newPassword: string }
+): Promise<{ ok: true } | { ok: false; reason: "invalid_token" | "password_too_short" }> {
+  try {
+    await auth.api.resetPassword({ body: { token: input.token, newPassword: input.newPassword } });
+    return { ok: true };
+  } catch (error) {
+    const code = errorCode(error);
+    if (code === "PASSWORD_TOO_SHORT") return { ok: false, reason: "password_too_short" };
+    if (isAPIError(error) && error.statusCode < 500) return { ok: false, reason: "invalid_token" };
+    throw error;
+  }
+}
+
+/**
+ * Where the browser goes next (Google's consent page), and the cookies that
+ * tie Google's answer to this browser. The web app sets them through Better
+ * Auth's SvelteKit plugin; tests pass them on themselves.
+ */
+export type GoogleStart = { ok: true; url: string; headers: Headers };
+
+/**
+ * Starts sign-up with Google (ticket 03). The invitation code is checked first,
+ * so a wrong code is reported before leaving for Google; it travels through
+ * Google's redirect and is claimed when the account is created.
+ */
+export async function startGoogleSignUp(
+  { auth, db }: Pick<AuthDependencies, "auth" | "db">,
+  input: { invitationCode: string; acceptedDisclosure: boolean },
+  requestHeaders: Headers
+): Promise<GoogleStart | { ok: false; reason: SignUpFailure }> {
+  if (!input.acceptedDisclosure) return { ok: false, reason: "disclosure_required" };
+  const code = normalizeInvitationCode(input.invitationCode);
+  const [invitation] = code
+    ? await db
+        .select({ usedAt: invitations.usedAt })
+        .from(invitations)
+        .where(eq(invitations.code, code))
+    : [];
+  if (!invitation) return { ok: false, reason: "invitation_invalid" };
+  if (invitation.usedAt) return { ok: false, reason: "invitation_used" };
+  const { headers, response } = await auth.api.signInSocial({
+    body: {
+      provider: "google",
+      requestSignUp: true,
+      callbackURL: "/library",
+      errorCallbackURL: "/sign-up",
+      disableRedirect: true,
+      additionalData: { invitationCode: code, acceptedDisclosure: true },
+    },
+    headers: requestHeaders,
+    returnHeaders: true,
+  });
+  if (!response.url) throw new Error("Google sign-in returned no address");
+  return { ok: true, url: response.url, headers };
+}
+
+/** Starts sign-in with Google for an existing account; it never creates one. */
+export async function startGoogleSignIn(auth: Auth, requestHeaders: Headers): Promise<GoogleStart> {
+  const { headers, response } = await auth.api.signInSocial({
+    body: {
+      provider: "google",
+      callbackURL: "/library",
+      errorCallbackURL: "/sign-in",
+      disableRedirect: true,
+    },
+    headers: requestHeaders,
+    returnHeaders: true,
+  });
+  if (!response.url) throw new Error("Google sign-in returned no address");
+  return { ok: true, url: response.url, headers };
 }
 
 /** Ends the session identified by the request's cookie, on this device only. */
