@@ -50,6 +50,8 @@ test("text typed before the page starts is kept on every form", async ({ page })
     [discoveryPath, "Add Tags"],
     [`${sourcePath}?edit`, "Name"],
     [`${sourcePath}?edit`, "Web address"],
+    ["/practices/new", "Title"],
+    ["/practices/new", "Why"],
   ];
   for (const [path, label] of fields) {
     const text = `typed early ${label}`;
@@ -68,4 +70,11 @@ test("text typed before the page starts is kept on every form", async ({ page })
   await expect(page.getByLabel("Category", { exact: true }).locator("option:checked")).toHaveText(
     "Money"
   );
+  await beforeHydration(page, "/practices/new", async () => {
+    // Untick a day before choosing Action, which hides the days.
+    await page.getByLabel("Sunday").uncheck();
+    await page.getByLabel("Action").check();
+  });
+  await expect(page.getByLabel("Action")).toBeChecked();
+  await expect(page.getByLabel("Sunday")).not.toBeChecked();
 });

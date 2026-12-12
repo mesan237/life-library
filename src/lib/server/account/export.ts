@@ -19,6 +19,8 @@ import {
   evidence,
   extractionRuns,
   notes,
+  practices,
+  practiceSchedules,
   processingSteps,
   sources,
   tags,
@@ -65,6 +67,8 @@ export async function exportUserData(db: Database, userId: string, now: Date) {
     evaluationRows,
     evidenceRows,
     usageRows,
+    practiceRows,
+    scheduleRows,
   ] = await Promise.all([
     db
       .select({
@@ -240,7 +244,36 @@ export async function exportUserData(db: Database, userId: string, now: Date) {
       .where(eq(aiUsage.userId, userId))
       .groupBy(sql`1`)
       .orderBy(sql`1`),
+    db
+      .select({
+        id: practices.id,
+        discoveryId: practices.discoveryId,
+        madeFromDiscovery: practices.madeFromDiscovery,
+        kind: practices.kind,
+        title: practices.title,
+        why: practices.why,
+        state: practices.state,
+        createdAt: practices.createdAt,
+        updatedAt: practices.updatedAt,
+      })
+      .from(practices)
+      .where(eq(practices.userId, userId))
+      .orderBy(asc(practices.createdAt), asc(practices.id)),
+    db
+      .select({
+        practiceId: practiceSchedules.practiceId,
+        weekdays: practiceSchedules.weekdays,
+        validFrom: practiceSchedules.validFrom,
+      })
+      .from(practiceSchedules)
+      .where(eq(practiceSchedules.userId, userId))
+      .orderBy(asc(practiceSchedules.practiceId), asc(practiceSchedules.validFrom)),
   ]);
+
+  const schedulesByPractice = new Map<string, Array<{ weekdays: number[]; validFrom: string }>>();
+  for (const { practiceId, ...version } of scheduleRows) {
+    schedulesByPractice.set(practiceId, [...(schedulesByPractice.get(practiceId) ?? []), version]);
+  }
 
   const tagIdsByDiscovery = new Map<string, string[]>();
   for (const { discoveryId, tagId } of tagLinks) {
@@ -276,6 +309,11 @@ export async function exportUserData(db: Database, userId: string, now: Date) {
     extractionRuns: runRows,
     evaluations: evaluationRows,
     evidence: evidenceRows,
+    /** M2: each Habit carries its dated schedule versions (ISO weekdays, 1 = Monday). */
+    practices: practiceRows.map((practice) => ({
+      ...practice,
+      schedules: schedulesByPractice.get(practice.id) ?? [],
+    })),
     aiUsage: {
       byMonth: usageRows.map((row) => ({ ...row, costUsd: Number(row.costUsd) })),
     },

@@ -1,0 +1,136 @@
+<script lang="ts">
+  import PracticeFields from "#lib/components/PracticeFields.svelte";
+  import {
+    PRACTICE_KIND_LABELS,
+    PRACTICE_STATE_LABELS,
+    scheduleText,
+  } from "#lib/practice-wording.ts";
+  import { resolve } from "$app/paths";
+  import type { PageProps } from "./$types";
+
+  let { data, form }: PageProps = $props();
+  let practice = $derived(data.practice);
+  let here = $derived(resolve("/(app)/practices/[id]", { id: practice.id }));
+  let queued = $derived(practice.state === "queued");
+</script>
+
+<svelte:head>
+  <title>{practice.title} · Life Library</title>
+</svelte:head>
+
+<p><a href={resolve("/(app)/practices")}>← Practices</a></p>
+
+{#if (data.editing || form?.message) && queued}
+  <form method="POST" action="?/edit" class="panel">
+    <h1>Edit Practice</h1>
+    {#if form?.message}<p class="error" role="alert">{form.message}</p>{/if}
+    <PracticeFields
+      values={{
+        kind: form?.kind ?? practice.kind,
+        title: form?.title ?? practice.title,
+        why: form?.why ?? practice.why ?? "",
+        weekdays: form?.weekdays ?? practice.weekdays ?? [1, 2, 3, 4, 5, 6, 7],
+      }}
+    />
+    <p class="actions"><button type="submit">Save</button> <a href={here}>Cancel</a></p>
+  </form>
+{:else}
+  {#if form?.message}<p class="error" role="alert">{form.message}</p>{/if}
+  <h1 class="title">{practice.title}</h1>
+  <p class="hint">
+    {PRACTICE_KIND_LABELS[practice.kind]} · {PRACTICE_STATE_LABELS[practice.state]}
+  </p>
+  {#if !queued}
+    <p class="hint">You can change the title when you review the Experiment.</p>
+  {/if}
+
+  <dl>
+    {#if practice.weekdays}
+      <dt>Schedule</dt>
+      <dd>{scheduleText(practice.weekdays)}</dd>
+    {/if}
+    {#if practice.why}
+      <dt>Why</dt>
+      <dd class="why">{practice.why}</dd>
+    {/if}
+    {#if data.discovery}
+      <dt>From</dt>
+      <dd>
+        <a class="quote" href={resolve("/(app)/discoveries/[id]", { id: data.discovery.id })}>
+          {data.discovery.text}
+        </a>
+      </dd>
+    {:else if practice.discoveryDeleted}
+      <dt>From</dt>
+      <dd class="hint">From a deleted Discovery</dd>
+    {/if}
+  </dl>
+
+  {#if queued}
+    <p class="actions">
+      <a href={resolve("/(app)/practices/[id]?edit", { id: practice.id })}>Edit</a>
+    </p>
+  {/if}
+
+  {#if data.confirmDelete}
+    <section class="panel confirm" aria-labelledby="confirm-title">
+      <h2 id="confirm-title">Delete this Practice?</h2>
+      <p>Its Experiments and Completions are deleted too.</p>
+      <form method="POST" action="?/delete" class="actions">
+        <button class="danger" type="submit">Delete Practice</button>
+        <a href={here}>Cancel</a>
+      </form>
+    </section>
+  {:else}
+    <p>
+      <a class="danger-link" href={resolve("/(app)/practices/[id]?delete", { id: practice.id })}>
+        Delete…
+      </a>
+    </p>
+  {/if}
+{/if}
+
+<style>
+  .title {
+    overflow-wrap: anywhere;
+  }
+  dl {
+    margin: 1.5rem 0;
+  }
+  dt {
+    font-weight: 600;
+    margin-top: 0.75rem;
+  }
+  dd {
+    margin: 0.25rem 0 0;
+    overflow-wrap: anywhere;
+  }
+  .why {
+    white-space: pre-line;
+  }
+  .quote {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+  }
+  h2 {
+    font-size: 1.1rem;
+  }
+  .confirm {
+    margin-top: 1.5rem;
+  }
+  .danger-link {
+    color: var(--danger);
+  }
+  .danger {
+    background: var(--danger);
+  }
+</style>

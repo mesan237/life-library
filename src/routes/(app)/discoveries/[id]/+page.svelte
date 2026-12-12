@@ -5,6 +5,7 @@
   import VerdictBadge from "#lib/components/VerdictBadge.svelte";
   import { VERDICT_MEANINGS } from "#lib/verdict-wording.ts";
   import { NO_CLAIMS_MESSAGE } from "#lib/risk-wording.ts";
+  import { PRACTICE_STATE_LABELS } from "#lib/practice-wording.ts";
   import { reasonMessage, STATUS_LABELS, STEP_LABELS } from "#lib/processing-wording.ts";
   import { invalidate } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -134,6 +135,26 @@
   {:else if claimsStep}
     {@render stepStatus(claimsStep)}
   {/if}
+</section>
+
+<section aria-labelledby="practices-title">
+  <h2 id="practices-title">Practices</h2>
+  {#if data.practices.length > 0}
+    <ul class="practices">
+      {#each data.practices as practice (practice.id)}
+        <li>
+          <a href={resolve("/(app)/practices/[id]", { id: practice.id })}>{practice.title}</a>
+          <span class="hint">{PRACTICE_STATE_LABELS[practice.state]}</span>
+        </li>
+      {/each}
+    </ul>
+  {:else}
+    <p class="hint">Turn what you learned into something you do.</p>
+  {/if}
+  <p class="practice-actions">
+    <a href={resolve(`/(app)/practices/new?discovery=${discovery.id}`)}>Make this a Practice</a>
+    <a href={resolve("/(app)/practices")}>All Practices</a>
+  </p>
 </section>
 
 {#snippet stepStatus(step: NonNullable<typeof summaryStep>)}
@@ -432,6 +453,25 @@
     background: var(--accent);
     color: #fff;
     cursor: default;
+  }
+  .practices {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+  .practices li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: baseline;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--border);
+    overflow-wrap: anywhere;
+  }
+  .practice-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
   }
   .danger-link {
     color: var(--danger);

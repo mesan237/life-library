@@ -11,6 +11,7 @@ import {
   saveClaims,
   type LibraryDependencies,
 } from "../library";
+import { createPractice } from "../practice";
 import type { FakeClock } from "./fake-clock";
 
 export async function seedLibrary(
@@ -109,5 +110,13 @@ export async function seedLibrary(
     token: `${marker}-SESSION-TOKEN`,
     expiresAt: new Date("2027-01-10T00:00:00Z"),
   });
-  return { discoveryId, sourceId: url.sourceId };
+  const practice = await createPractice({ db, clock }, userId, {
+    kind: "habit",
+    title: `${marker} Go outside after waking`,
+    why: `${marker} why`,
+    weekdays: [1, 2, 3, 4, 5],
+    discoveryId,
+  });
+  if (!practice.ok) throw new Error(practice.reason);
+  return { discoveryId, sourceId: url.sourceId, practiceId: practice.practiceId };
 }

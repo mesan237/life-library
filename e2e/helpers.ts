@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 const invitations = () => readFileSync("e2e/.state/invitations.txt", "utf8").trim().split("\n");
 
 /**
- * Signs up a new account. Each test passes its own slot (0 to 9), so tests running
+ * Signs up a new account. Each test passes its own slot (0 to 19), so tests running
  * in parallel, repeated or retried never reuse a single-use invitation code.
  */
 export async function signUp(
@@ -13,7 +13,7 @@ export async function signUp(
   slot: number
 ): Promise<{ email: string; password: string }> {
   const { repeatEachIndex, retry } = test.info();
-  const code = invitations()[slot + 10 * repeatEachIndex + 100 * retry] ?? "";
+  const code = invitations()[slot + 20 * repeatEachIndex + 200 * retry] ?? "";
   const email = `e2e-${crypto.randomUUID()}@example.org`;
   await page.goto("/sign-up");
   // Hydration resets fields that have a value= attribute: fill until the values stay.

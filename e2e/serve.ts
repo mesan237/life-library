@@ -14,7 +14,7 @@ const databaseUrl = `pglite:${mkdtempSync(join(tmpdir(), "life-library-e2e-"))}`
 
 // A PGlite folder can't be shared between processes: create the code, then close.
 const { db, close } = await connectDatabase(databaseUrl);
-const codes = await createInvitations(db, 300);
+const codes = await createInvitations(db, 500);
 await close();
 mkdirSync("e2e/.state", { recursive: true });
 writeFileSync("e2e/.state/invitations.txt", codes.map(formatInvitationCode).join("\n"));
