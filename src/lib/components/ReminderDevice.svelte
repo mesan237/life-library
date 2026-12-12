@@ -24,7 +24,11 @@
 
   /** The service worker's registration, or null if it isn't there within 5 s. */
   async function registration(): Promise<ServiceWorkerRegistration | null> {
-    const timeout = new Promise<null>((resolve) => setTimeout(() => { resolve(null); }, 5000));
+    const timeout = new Promise<null>((resolve) =>
+      setTimeout(() => {
+        resolve(null);
+      }, 5000)
+    );
     return Promise.race([navigator.serviceWorker.ready, timeout]);
   }
 
