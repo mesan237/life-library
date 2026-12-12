@@ -120,6 +120,13 @@
       "when": 1797046988551,
       "tag": "0016_practice_risk_check",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797058151193,
+      "tag": "0017_adoption",
+      "breakpoints": true
     }
   ]
 }

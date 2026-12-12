@@ -43,9 +43,17 @@ export const users = pgTable(
       .default("en"),
     // When the user confirmed the third-party disclosure at sign-up (story 7, P10)
     disclosureAcceptedAt: timestamp({ withTimezone: true }).notNull(),
+    // Practice settings (M2 ticket 03)
+    /** IANA time zone, e.g. America/Toronto. Null until the browser's is first seen (UTC until then). */
+    timeZone: text(),
+    /** Set once the user picks a zone in Settings, so detection never overwrites it. */
+    timeZoneChosen: boolean().notNull().default(false),
+    /** How many Habits may be in an Experiment at once (P34, P35). */
+    experimentLimit: integer().notNull().default(3),
   },
   (table) => [
     check("users_preferred_language_check", sql`${table.preferredLanguage} in ('en', 'fr')`),
+    check("users_experiment_limit_check", sql`${table.experimentLimit} between 1 and 10`),
   ]
 );
 
@@ -710,6 +718,54 @@ export const practiceSchedules = pgTable(
     check(
       "practice_schedules_weekdays_check",
       sql`cardinality(${table.weekdays}) between 1 and 7 and ${table.weekdays} <@ array[1, 2, 3, 4, 5, 6, 7]`
+    ),
+  ]
+);
+
+export const EXPERIMENT_OUTCOMES = ["integrated", "adjusted", "dropped"] as const;
+
+/**
+ * A time-boxed trial of a Habit (GLOSSARY, P37): active from its start date to its
+ * end date (local dates), then review due until reviewed. Not reviewed = counts
+ * toward the user's limit. At most one unreviewed Experiment per Habit.
+ */
+export const experiments = pgTable(
+  "experiments",
+  {
+    id: text().primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    practiceId: text().notNull(),
+    startDate: date({ mode: "string" }).notNull(),
+    endDate: date({ mode: "string" }).notNull(),
+    outcome: text({ enum: EXPERIMENT_OUTCOMES }),
+    reviewNote: text(),
+    reviewedAt: timestamp({ withTimezone: true }),
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (table) => [
+    unique().on(table.id, table.userId),
+    foreignKey({
+      columns: [table.practiceId, table.userId],
+      foreignColumns: [practices.id, practices.userId],
+    }).onDelete("cascade"),
+    uniqueIndex("experiments_one_open_per_practice_index")
+      .on(table.practiceId)
+      .where(sql`${table.reviewedAt} is null`),
+    index().on(table.userId, table.reviewedAt),
+    check("experiments_length_check", sql`${table.endDate} - ${table.startDate} between 6 and 59`),
+    check(
+      "experiments_outcome_check",
+      sql`${table.outcome} is null or ${table.outcome} in ('integrated', 'adjusted', 'dropped')`
+    ),
+    check(
+      "experiments_reviewed_check",
+      sql`(${table.outcome} is null) = (${table.reviewedAt} is null)`
+    ),
+    check(
+      "experiments_review_note_check",
+      sql`${table.reviewNote} is null or length(${table.reviewNote}) <= 1000`
     ),
   ]
 );

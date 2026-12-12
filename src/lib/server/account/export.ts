@@ -17,6 +17,7 @@ import {
   discoveryTags,
   evaluations,
   evidence,
+  experiments,
   extractionRuns,
   notes,
   practices,
@@ -46,6 +47,8 @@ export async function exportUserData(db: Database, userId: string, now: Date) {
       disclosureAcceptedAt: users.disclosureAcceptedAt,
       aiEnabled: users.aiEnabled,
       preferredLanguage: users.preferredLanguage,
+      timeZone: users.timeZone,
+      experimentLimit: users.experimentLimit,
     })
     .from(users)
     .where(eq(users.id, userId));
@@ -69,6 +72,7 @@ export async function exportUserData(db: Database, userId: string, now: Date) {
     usageRows,
     practiceRows,
     scheduleRows,
+    experimentRows,
   ] = await Promise.all([
     db
       .select({
@@ -270,6 +274,20 @@ export async function exportUserData(db: Database, userId: string, now: Date) {
       .from(practiceSchedules)
       .where(eq(practiceSchedules.userId, userId))
       .orderBy(asc(practiceSchedules.practiceId), asc(practiceSchedules.validFrom)),
+    db
+      .select({
+        id: experiments.id,
+        practiceId: experiments.practiceId,
+        startDate: experiments.startDate,
+        endDate: experiments.endDate,
+        outcome: experiments.outcome,
+        reviewNote: experiments.reviewNote,
+        reviewedAt: experiments.reviewedAt,
+        createdAt: experiments.createdAt,
+      })
+      .from(experiments)
+      .where(eq(experiments.userId, userId))
+      .orderBy(asc(experiments.createdAt), asc(experiments.id)),
   ]);
 
   const schedulesByPractice = new Map<string, Array<{ weekdays: number[]; validFrom: string }>>();
@@ -296,7 +314,12 @@ export async function exportUserData(db: Database, userId: string, now: Date) {
       /** The latest deletion request, if any (ticket 22). */
       deletion: deletion[0] ?? null,
     },
-    settings: { aiEnabled: user.aiEnabled, preferredLanguage: user.preferredLanguage },
+    settings: {
+      aiEnabled: user.aiEnabled,
+      preferredLanguage: user.preferredLanguage,
+      timeZone: user.timeZone,
+      experimentLimit: user.experimentLimit,
+    },
     captures: captureRows,
     sources: sourceRows,
     categories: categoryRows,
@@ -316,6 +339,7 @@ export async function exportUserData(db: Database, userId: string, now: Date) {
       ...practice,
       schedules: schedulesByPractice.get(practice.id) ?? [],
     })),
+    experiments: experimentRows,
     aiUsage: {
       byMonth: usageRows.map((row) => ({ ...row, costUsd: Number(row.costUsd) })),
     },

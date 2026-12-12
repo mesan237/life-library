@@ -14,6 +14,7 @@ import { generateInvitationCode, normalizeInvitationCode } from "./invitation-co
 export { createAuth, resetLink, RESET_LINK_SECONDS, type Auth } from "./auth";
 export { pruneAuthAttempts, THROTTLE_RULES, type ThrottledAction } from "./throttle";
 export { formatInvitationCode } from "./invitation-code";
+export * from "./practice-settings";
 export {
   cancelDeletion,
   DELETION_GRACE_DAYS,
