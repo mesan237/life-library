@@ -17,10 +17,15 @@ import {
   type NoteFailure,
   type ReviewStatus,
 } from "#lib/server/library/index.ts";
-import { nextMonthStart } from "#lib/server/ai/index.ts";
+import { getSettings } from "#lib/server/account/index.ts";
+import { getQuotaStatus, nextMonthStart } from "#lib/server/ai/index.ts";
 import { latestEvaluations, latestVerdicts } from "#lib/server/evaluation/index.ts";
 import { getProcessing, retryStep } from "#lib/server/processing/index.ts";
-import { practicesOfDiscovery } from "#lib/server/practice/index.ts";
+import {
+  practicesOfDiscovery,
+  requestSuggestions,
+  suggestionsOf,
+} from "#lib/server/practice/index.ts";
 import { error, fail, redirect } from "@sveltejs/kit";
 import type { Actions, PageServerLoad } from "./$types";
 
@@ -40,9 +45,13 @@ export const load: PageServerLoad = async ({ locals, params, url, depends }) => 
   // The page polls this while processing runs (UX spec §4).
   depends("app:processing");
   const user = requireUser(locals);
-  const { db, clock } = await getApp();
+  const { db, clock, limits } = await getApp();
   const discovery = await getDiscovery({ db }, user.id, params.id);
   if (!discovery) error(404, "Discovery not found");
+  const [settings, quota] = await Promise.all([
+    getSettings(db, user.id),
+    getQuotaStatus({ db, clock, limits }, user.id),
+  ]);
   return {
     discovery,
     categories: await listCategories({ db }, user.id),
@@ -63,6 +72,13 @@ export const load: PageServerLoad = async ({ locals, params, url, depends }) => 
       )
     ),
     practices: await practicesOfDiscovery({ db }, user.id, discovery.id),
+    suggestions: await suggestionsOf({ db }, user.id, discovery.id),
+    // "Suggest Practices" is hidden, with the reason, when AI is off or the quota is used up.
+    suggestBlocked: !settings?.aiEnabled
+      ? ("ai_off" as const)
+      : quota.share >= 1
+        ? ("quota_reached" as const)
+        : null,
     quotaResetsOn: nextMonthStart(clock.now()),
     justCaptured: url.searchParams.has("captured"),
     confirmDelete: url.searchParams.has("delete"),
@@ -74,6 +90,14 @@ const isReviewStatus = (value: string): value is ReviewStatus =>
   (REVIEW_STATUSES as readonly string[]).includes(value);
 
 export const actions: Actions = {
+  suggest: async ({ locals, params }) => {
+    const user = requireUser(locals);
+    const { db, clock, queue } = await getApp();
+    const result = await requestSuggestions({ db, clock, queue }, user.id, params.id);
+    if (!result.ok) error(404, "Discovery not found");
+    redirect(303, `/discoveries/${params.id}#practices-title`);
+  },
+
   review: async ({ locals, params, request }) => {
     const user = requireUser(locals);
     const status = formText(await request.formData(), "status");

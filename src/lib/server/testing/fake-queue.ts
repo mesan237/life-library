@@ -6,7 +6,7 @@ export type FakeQueue = ProcessingQueue & {
   sent: Array<{
     stepId: string;
     delaySeconds: number;
-    kind?: "evaluation" | "extraction" | "risk_check";
+    kind?: "evaluation" | "extraction" | "risk_check" | "suggestions";
   }>;
   /** Removes and returns the jobs sent so far. */
   take(): FakeQueue["sent"];
@@ -23,7 +23,8 @@ export function createFakeQueue(): FakeQueue {
         delaySeconds: options?.delaySeconds ?? 0,
         ...(options?.kind === "evaluation" ||
         options?.kind === "extraction" ||
-        options?.kind === "risk_check"
+        options?.kind === "risk_check" ||
+        options?.kind === "suggestions"
           ? { kind: options.kind }
           : {}),
       });

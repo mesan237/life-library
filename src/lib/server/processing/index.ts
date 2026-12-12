@@ -45,7 +45,7 @@ import {
   type EvidenceSearch,
 } from "../evaluation";
 import { claimIdsOf, getClaim } from "../library";
-import { sweepRiskChecks } from "../practice";
+import { sweepRiskChecks, sweepSuggestions } from "../practice";
 
 export type StepKind = (typeof STEP_KINDS)[number];
 export type StepStatus = (typeof STEP_STATUSES)[number];
@@ -64,7 +64,10 @@ export { runEvaluation };
 export type ProcessingQueue = {
   send(
     id: string,
-    options?: { delaySeconds?: number; kind?: "step" | "evaluation" | "extraction" | "risk_check" }
+    options?: {
+      delaySeconds?: number;
+      kind?: "step" | "evaluation" | "extraction" | "risk_check" | "suggestions";
+    }
   ): Promise<void>;
 };
 
@@ -426,13 +429,17 @@ export async function sweep({
   for (const id of runIds) await queue.send(id, { kind: "extraction" });
   const practiceIds = await sweepRiskChecks({ db, clock });
   for (const id of practiceIds) await queue.send(id, { kind: "risk_check" });
+  const suggestionIds = await sweepSuggestions({ db, clock });
+  for (const id of suggestionIds) await queue.send(id, { kind: "suggestions" });
   if (due.length + evaluationIds.length > 0)
     log.info("processing.sweep_queued", {
       recovered: recovered.length,
       lost: lost.length,
       evaluations: evaluationIds.length,
     });
-  return due.length + evaluationIds.length + runIds.length + practiceIds.length;
+  return (
+    due.length + evaluationIds.length + runIds.length + practiceIds.length + suggestionIds.length
+  );
 }
 
 /**

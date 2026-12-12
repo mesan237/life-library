@@ -23,13 +23,16 @@
     <p class="hint from">From the Discovery: <span class="quote">{data.discovery.text}</span></p>
     <input type="hidden" name="discoveryId" value={data.discovery.id} />
   {/if}
+  {#if data.suggestion}
+    <p class="hint">Filled in from an AI suggestion. Change anything you like.</p>
+  {/if}
   {#if form?.message}<p class="error" role="alert">{form.message}</p>{/if}
   <PracticeFields
     values={{
-      kind: form?.kind ?? "habit",
-      title: form?.title ?? "",
-      why: form?.why ?? "",
-      weekdays: form?.weekdays ?? [1, 2, 3, 4, 5, 6, 7],
+      kind: form?.kind ?? data.suggestion?.kind ?? "habit",
+      title: form?.title ?? data.suggestion?.title ?? "",
+      why: form?.why ?? data.suggestion?.why ?? "",
+      weekdays: form?.weekdays ?? data.suggestion?.weekdays ?? [1, 2, 3, 4, 5, 6, 7],
     }}
   />
   <p class="hint">It goes to your Adoption Queue. Nothing starts until you adopt it.</p>

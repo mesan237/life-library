@@ -3,7 +3,7 @@ import type { PgBoss } from "pg-boss";
 import { pruneAuthAttempts, purgeDueAccounts } from "../account";
 import { log } from "../log";
 import { sendDueReminders, type PushSender } from "../notifications";
-import { runRiskCheck } from "../practice";
+import { runRiskCheck, runSuggestions } from "../practice";
 import {
   runEvaluation,
   runExtraction,
@@ -15,11 +15,15 @@ import {
 
 /** A job runs one processing step, one Evaluation, one extraction run or one Practice risk check. */
 type Job =
-  { stepId: string } | { evaluationId: string } | { runId: string } | { practiceId: string };
+  | { stepId: string }
+  | { evaluationId: string }
+  | { runId: string }
+  | { practiceId: string }
+  | { suggestionSetId: string };
 
 const STEP_QUEUE = "processing-step";
 /**
- * Short work someone is watching (a Practice's risk check) jumps ahead of slow
+ * Short work someone is watching (a Practice's risk check, suggestions) jumps ahead of slow
  * work such as Evaluations, which search research databases, and has a worker
  * slot of its own so it never waits for a slow job to finish.
  */
@@ -46,10 +50,14 @@ export function bossQueue(boss: PgBoss): ProcessingQueue {
             ? { runId: id }
             : options?.kind === "risk_check"
               ? { practiceId: id }
-              : { stepId: id };
+              : options?.kind === "suggestions"
+                ? { suggestionSetId: id }
+                : { stepId: id };
       await boss.send(STEP_QUEUE, data, {
         ...(delay > 0 ? { startAfter: delay } : {}),
-        ...(options?.kind === "risk_check" ? { priority: URGENT_PRIORITY } : {}),
+        ...(options?.kind === "risk_check" || options?.kind === "suggestions"
+          ? { priority: URGENT_PRIORITY }
+          : {}),
       });
     },
   };
@@ -93,6 +101,13 @@ export async function registerProcessingWorker(
       const retry = await runRiskCheck(deps, id);
       if (retry)
         await deps.queue.send(id, { delaySeconds: retry.retryInSeconds, kind: "risk_check" });
+      return;
+    }
+    if ("suggestionSetId" in job.data) {
+      const id = job.data.suggestionSetId;
+      const retry = await runSuggestions(deps, id);
+      if (retry)
+        await deps.queue.send(id, { delaySeconds: retry.retryInSeconds, kind: "suggestions" });
       return;
     }
     if ("evaluationId" in job.data) {

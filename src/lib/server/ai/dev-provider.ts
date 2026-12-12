@@ -49,6 +49,22 @@ export const echoProvider: ModelProvider = {
           : "low";
       return Promise.resolve({ ok: true, output: { risk_level, risk_uncertain: false }, usage });
     }
+    if (request.task === "suggest_practices") {
+      // One Habit from the first Claim sent, so the flow can be tried without a model.
+      const first = /\[(k\d+)\] ([^\n]+?) \(risk:/.exec(between(request.prompt, "claims"));
+      const suggestions = first
+        ? [
+            {
+              title: `Try this: ${(first[2] ?? "").slice(0, 100)}`,
+              kind: "habit",
+              schedule: "every_day",
+              why: "A stand-in suggestion from the development model.",
+              claim_ids: [first[1]],
+            },
+          ]
+        : [];
+      return Promise.resolve({ ok: true, output: { suggestions }, usage });
+    }
     if (request.task === "extract_discoveries") {
       // The page's first three substantial paragraphs, marked as a stand-in.
       const discoveries = between(request.prompt, "content")
