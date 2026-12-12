@@ -23,11 +23,25 @@ type Job =
 
 const STEP_QUEUE = "processing-step";
 /**
- * Short work someone is watching (a Practice's risk check, suggestions) jumps ahead of slow
- * work such as Evaluations, which search research databases, and has a worker
- * slot of its own so it never waits for a slow job to finish.
+ * Jobs are fetched highest priority first. Evaluations search research databases
+ * and can be slow, so the rest of the work goes ahead of them:
+ * - urgent (10): short work someone is watching (a Practice's risk check,
+ *   suggestions), which also has a worker slot of its own, so it never waits for
+ *   a slow job to finish;
+ * - processing (5): a new Discovery's steps and a URL's extraction run;
+ * - Evaluations (0).
  */
 const URGENT_PRIORITY = 10;
+const PROCESSING_PRIORITY = 5;
+
+type JobKind = NonNullable<Parameters<ProcessingQueue["send"]>[1]>["kind"];
+
+/** The pg-boss priority of a job of this kind (see above). */
+export function priorityOf(kind: JobKind): number {
+  if (kind === "risk_check" || kind === "suggestions") return URGENT_PRIORITY;
+  if (kind === "evaluation") return 0;
+  return PROCESSING_PRIORITY;
+}
 const SWEEP_QUEUE = "processing-sweep";
 /** The daily reminders, checked every 15 minutes (M2 ticket 08). */
 const REMINDER_QUEUE = "practice-reminders";
@@ -55,9 +69,7 @@ export function bossQueue(boss: PgBoss): ProcessingQueue {
                 : { stepId: id };
       await boss.send(STEP_QUEUE, data, {
         ...(delay > 0 ? { startAfter: delay } : {}),
-        ...(options?.kind === "risk_check" || options?.kind === "suggestions"
-          ? { priority: URGENT_PRIORITY }
-          : {}),
+        priority: priorityOf(options?.kind),
       });
     },
   };
