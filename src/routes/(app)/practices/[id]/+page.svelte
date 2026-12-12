@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CalendarDate from "#lib/components/CalendarDate.svelte";
   import PracticeFields from "#lib/components/PracticeFields.svelte";
   import RiskBadge from "#lib/components/RiskBadge.svelte";
   import {
@@ -56,6 +57,11 @@
   </form>
 {:else}
   {#if form?.message}<p class="error" role="alert">{form.message}</p>{/if}
+  {#if data.adopted}
+    <p class="toast" role="status">
+      {practice.kind === "habit" ? "Experiment started." : "Action adopted."}
+    </p>
+  {/if}
   {#if risk?.level === "high"}
     <div class="panel high" role="note">
       <p><strong>{HIGH_TITLE}</strong> {HIGH_MESSAGE}</p>
@@ -93,6 +99,13 @@
   </section>
 
   <dl>
+    {#if data.experiment}
+      <dt>Experiment</dt>
+      <dd>
+        <CalendarDate date={data.experiment.startDate} /> to
+        <CalendarDate date={data.experiment.endDate} />
+      </dd>
+    {/if}
     {#if practice.weekdays}
       <dt>Schedule</dt>
       <dd>{scheduleText(practice.weekdays)}</dd>
@@ -116,6 +129,7 @@
 
   {#if queued}
     <p class="actions">
+      <a class="button" href={resolve("/(app)/practices/[id]/adopt", { id: practice.id })}>Adopt</a>
       <a href={resolve("/(app)/practices/[id]?edit", { id: practice.id })}>Edit</a>
     </p>
   {/if}
@@ -174,6 +188,23 @@
   }
   .confirm {
     margin-top: 1.5rem;
+  }
+  .toast {
+    background: var(--panel);
+    border-radius: 8px;
+    padding: 0.5rem 1rem;
+    font-weight: 600;
+  }
+  .button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0.5rem 1.25rem;
+    border-radius: 8px;
+    background: var(--accent);
+    color: #fff;
+    font-weight: 600;
+    text-decoration: none;
   }
   .high {
     border-left: 4px solid var(--danger);

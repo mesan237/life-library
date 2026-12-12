@@ -2,6 +2,7 @@ import { getApp, requireUser } from "#lib/server/app.ts";
 import { getDiscovery } from "#lib/server/library/index.ts";
 import { PRACTICE_MESSAGES, readPracticeForm } from "#lib/server/practice-form.ts";
 import {
+  currentExperiment,
   deletePractice,
   editPractice,
   getPractice,
@@ -22,9 +23,12 @@ export const load: PageServerLoad = async ({ locals, params, url, depends }) => 
     ? await getDiscovery({ db }, user.id, practice.discoveryId)
     : null;
   const risk = (await risksOf({ db }, user.id, [practice])).get(practice.id);
+  const experiment = await currentExperiment({ db }, user.id, practice.id);
   return {
     practice,
     risk,
+    experiment,
+    adopted: url.searchParams.has("adopted"),
     discovery: discovery ? { id: discovery.id, text: discovery.text } : null,
     editing: url.searchParams.has("edit") && practice.state === "queued",
     confirmDelete: url.searchParams.has("delete"),

@@ -17,6 +17,12 @@ type Job =
   { stepId: string } | { evaluationId: string } | { runId: string } | { practiceId: string };
 
 const STEP_QUEUE = "processing-step";
+/**
+ * Short work someone is watching (a Practice's risk check) jumps ahead of slow
+ * work such as Evaluations, which search research databases, and has a worker
+ * slot of its own so it never waits for a slow job to finish.
+ */
+const URGENT_PRIORITY = 10;
 const SWEEP_QUEUE = "processing-sweep";
 
 /** Creates the queues; safe to call from every process at start-up. */
@@ -37,7 +43,10 @@ export function bossQueue(boss: PgBoss): ProcessingQueue {
             : options?.kind === "risk_check"
               ? { practiceId: id }
               : { stepId: id };
-      await boss.send(STEP_QUEUE, data, delay > 0 ? { startAfter: delay } : {});
+      await boss.send(STEP_QUEUE, data, {
+        ...(delay > 0 ? { startAfter: delay } : {}),
+        ...(options?.kind === "risk_check" ? { priority: URGENT_PRIORITY } : {}),
+      });
     },
   };
 }
@@ -54,7 +63,16 @@ export async function registerProcessingWorker(
 ): Promise<void> {
   await createProcessingQueues(boss);
   // Up to 4 jobs at once: each mostly waits on the model provider or a website.
-  await boss.work<Job>(STEP_QUEUE, { batchSize: 1, localConcurrency: 4 }, async ([job]) => {
+  // Jobs are fetched in priority order, so urgent ones are taken first.
+  await boss.work<Job>(STEP_QUEUE, { batchSize: 1, localConcurrency: 4 }, handle);
+  // Plus one slot that only takes urgent jobs.
+  await boss.work<Job>(
+    STEP_QUEUE,
+    { batchSize: 1, localConcurrency: 1, minPriority: URGENT_PRIORITY },
+    handle
+  );
+
+  async function handle([job]: Array<{ data: Job }>): Promise<void> {
     if (!job) return;
     if ("runId" in job.data) {
       const id = job.data.runId;
@@ -79,7 +97,7 @@ export async function registerProcessingWorker(
     }
     const retry = await runStep(deps, job.data.stepId);
     if (retry) await deps.queue.send(job.data.stepId, { delaySeconds: retry.retryInSeconds });
-  });
+  }
   await boss.schedule(SWEEP_QUEUE, "*/2 * * * *");
   await boss.work(SWEEP_QUEUE, async () => {
     await sweep(deps);

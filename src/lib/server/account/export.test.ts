@@ -30,6 +30,7 @@ const EXPORTED_TABLES = {
   ai_usage: "aiUsage.byMonth",
   practices: "practices",
   practice_schedules: "practices[].schedules",
+  experiments: "experiments",
 };
 
 describe("account: data export", () => {
@@ -84,7 +85,12 @@ describe("account: data export", () => {
       email: `${userA}@example.com`,
       signInMethods: [{ provider: "credential" }],
     });
-    expect(exported.settings).toEqual({ aiEnabled: true, preferredLanguage: "en" });
+    expect(exported.settings).toEqual({
+      aiEnabled: true,
+      preferredLanguage: "en",
+      timeZone: null,
+      experimentLimit: 3,
+    });
 
     expect(exported.captures.map((c) => c.kind)).toEqual(["text", "url"]);
     expect(exported.captures[0]).toMatchObject({
@@ -139,9 +145,12 @@ describe("account: data export", () => {
         kind: "habit",
         title: "ALPHA Go outside after waking",
         why: "ALPHA why",
-        state: "queued",
+        state: "experimenting",
         schedules: [{ weekdays: [1, 2, 3, 4, 5], validFrom: "2026-12-11" }],
       }),
+    ]);
+    expect(exported.experiments).toEqual([
+      expect.objectContaining({ practiceId: exported.practices[0]?.id, outcome: null }),
     ]);
   });
 

@@ -11,7 +11,7 @@ import {
   saveClaims,
   type LibraryDependencies,
 } from "../library";
-import { createPractice } from "../practice";
+import { adoptPractice, createPractice } from "../practice";
 import type { FakeClock } from "./fake-clock";
 
 export async function seedLibrary(
@@ -118,5 +118,10 @@ export async function seedLibrary(
     discoveryId,
   });
   if (!practice.ok) throw new Error(practice.reason);
+  const adopted = await adoptPractice({ db, clock }, userId, practice.practiceId, {
+    acknowledgedElevated: true,
+    acknowledgedNotSupported: true,
+  });
+  if (!adopted.ok) throw new Error(adopted.reason);
   return { discoveryId, sourceId: url.sourceId, practiceId: practice.practiceId };
 }

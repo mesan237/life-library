@@ -1,9 +1,13 @@
 import {
+  EXPERIMENT_LIMIT,
+  getPracticeSettings,
   getSettings,
   scheduleDeletion,
   signOut,
+  updatePracticeSettings,
   updateSettings,
 } from "#lib/server/account/index.ts";
+import { TIME_ZONES } from "#lib/server/local-date.ts";
 import { getQuotaStatus } from "#lib/server/ai/index.ts";
 import { formText } from "#lib/server/forms.ts";
 import { getApp, requireUser } from "#lib/server/app.ts";
@@ -16,7 +20,16 @@ export const load: PageServerLoad = async ({ locals, url }) => {
   const settings = await getSettings(db, user.id);
   if (!settings) error(404, "Account not found");
   const quota = await getQuotaStatus({ db, clock, limits }, user.id);
-  return { settings, quota, saved: url.searchParams.has("saved") };
+  const practice = await getPracticeSettings(db, user.id);
+  if (!practice) error(404, "Account not found");
+  return {
+    settings,
+    practice,
+    timeZones: TIME_ZONES,
+    limitRange: EXPERIMENT_LIMIT,
+    quota,
+    saved: url.searchParams.has("saved"),
+  };
 };
 
 export const actions: Actions = {
@@ -30,6 +43,27 @@ export const actions: Actions = {
       aiEnabled: formText(form, "aiEnabled") === "on",
       preferredLanguage: language,
     });
+    redirect(303, "/settings?saved");
+  },
+
+  /** Practices (UX spec §7.10): time zone and the limit on Habits in an Experiment. */
+  savePractices: async ({ locals, request }) => {
+    const user = requireUser(locals);
+    const form = await request.formData();
+    const { db } = await getApp();
+    const result = await updatePracticeSettings(db, user.id, {
+      timeZone: formText(form, "timeZone"),
+      experimentLimit: Number(formText(form, "experimentLimit")),
+    });
+    if (!result.ok) {
+      if (result.reason === "not_found") error(404, "Account not found");
+      return fail(400, {
+        practiceMessage:
+          result.reason === "time_zone_invalid"
+            ? "Choose a time zone from the list."
+            : "Choose a number from 1 to 10.",
+      });
+    }
     redirect(303, "/settings?saved");
   },
 

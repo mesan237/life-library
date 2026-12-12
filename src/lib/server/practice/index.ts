@@ -13,6 +13,7 @@ import type { WorkReason } from "../processing/lifecycle";
 import { freshRiskCheck, type RiskCheck, type RiskCheckQueue } from "./risk";
 
 export * from "./risk";
+export * from "./adoption";
 
 export type PracticeDependencies = {
   db: Database;

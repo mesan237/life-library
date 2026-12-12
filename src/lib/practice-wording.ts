@@ -19,6 +19,16 @@ export const RISK_UNCHECKED_MESSAGE =
 export const NOT_SUPPORTED_MESSAGE =
   "The research found no effect for this, or the opposite. You can still try it as an Experiment.";
 
+/** Adoption is refused for High risk (UX spec §7.8, P40). */
+export const HIGH_RISK_BLOCK_MESSAGE =
+  "This can't be adopted in Life Library: it involves medication, fasting or treating a medical condition. Talk to a health professional.";
+
+/** Adoption is refused at the limit (UX spec §7.8, P34). */
+export function limitMessage(limit: number): string {
+  const habits = limit === 1 ? "1 Habit" : `${String(limit)} Habits`;
+  return `You already have ${habits} in an Experiment. Review or end one first, or raise the limit in Settings.`;
+}
+
 /** ISO weekdays, 1 Monday … 7 Sunday. */
 export const WEEKDAYS = [
   { day: 1, short: "Mon", long: "Monday" },

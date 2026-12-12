@@ -52,6 +52,39 @@
   <p><button type="submit">Save settings</button></p>
 </form>
 
+<form method="POST" action="?/savePractices" class="panel" aria-labelledby="practices-title">
+  <h2 id="practices-title">Practices</h2>
+  {#if form?.practiceMessage}<p class="error" role="alert">{form.practiceMessage}</p>{/if}
+  <label for="time-zone">Time zone</label>
+  <select id="time-zone" name="timeZone" aria-describedby="time-zone-hint">
+    {#each data.timeZones as zone (zone)}
+      <option value={zone} selected={(data.practice.timeZone ?? "UTC") === zone}>{zone}</option>
+    {/each}
+  </select>
+  <p id="time-zone-hint" class="hint">
+    {data.practice.timeZoneChosen
+      ? "Your days on Today follow this zone."
+      : "Set from your device. Your days on Today follow this zone."}
+  </p>
+
+  <label for="experiment-limit">Habits in an Experiment at once</label>
+  <input
+    type="number"
+    id="experiment-limit"
+    name="experimentLimit"
+    min={data.limitRange.min}
+    max={data.limitRange.max}
+    step="1"
+    required
+    defaultValue={data.practice.experimentLimit}
+    aria-describedby="limit-hint"
+  />
+  <p id="limit-hint" class="hint">
+    From 1 to 10. Lowering it ends nothing: it only stops new Experiments until fewer are running.
+  </p>
+  <p><button type="submit">Save Practice settings</button></p>
+</form>
+
 <section class="panel" aria-labelledby="quota-title">
   <h2 id="quota-title">AI quota</h2>
   <meter id="quota" min="0" max="1" low="0.8" high="0.95" optimum="0" value={data.quota.share}
