@@ -1,6 +1,6 @@
 # M2: Practice
 
-Status: needs-triage (draft, awaiting the operator's approval)
+Status: approved by the operator on 2026-12-12
 
 Vocabulary follows [GLOSSARY.md](../../../GLOSSARY.md). Product decisions P1–P50 are in [PRODUCT.md](../../PRODUCT.md); M2's are P26–P29 and P33–P50. ADRs are in [docs/adr/](../../adr/). This spec does not override any of them; the decisions it adds are listed under *Further Notes* for confirmation. Screens and wording are in [UX_SPEC.md](../../UX_SPEC.md) §7, and the two new AI tasks in [AI_SPEC.md](../../AI_SPEC.md) §3.8–3.9.
 
@@ -291,7 +291,7 @@ Same principles and seams as M1: tests exercise public operations against PGlite
 
 ## Further Notes
 
-**Decisions this spec adds** (to be confirmed by the operator):
+**Decisions this spec adds** (confirmed by the operator on 2026-12-12):
 
 1. **A Habit belongs to at most one Routine.**
 2. **Suggestions and risk checks run in the worker** as jobs, with the page refreshing while they run, as M1 processing does; they are not answered inside the web request.
