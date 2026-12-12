@@ -11,7 +11,13 @@ import {
   saveClaims,
   type LibraryDependencies,
 } from "../library";
-import { adoptPractice, createPractice, setHabitDone } from "../practice";
+import {
+  adoptPractice,
+  createPractice,
+  createRoutine,
+  setHabitDone,
+  setRoutine,
+} from "../practice";
 import type { FakeClock } from "./fake-clock";
 
 export async function seedLibrary(
@@ -131,5 +137,8 @@ export async function seedLibrary(
     true
   );
   if (!marked.ok) throw new Error(marked.reason);
+  const routine = await createRoutine({ db, clock }, userId, `${marker} Mornings`);
+  if (!routine.ok) throw new Error(routine.reason);
+  await setRoutine({ db, clock }, userId, practice.practiceId, routine.routineId);
   return { discoveryId, sourceId: url.sourceId, practiceId: practice.practiceId };
 }

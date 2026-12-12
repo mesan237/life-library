@@ -24,6 +24,7 @@ import {
   practices,
   practiceSchedules,
   processingSteps,
+  routines,
   sources,
   tags,
   users,
@@ -75,6 +76,7 @@ export async function exportUserData(db: Database, userId: string, now: Date) {
     scheduleRows,
     experimentRows,
     completionRows,
+    routineRows,
   ] = await Promise.all([
     db
       .select({
@@ -261,6 +263,8 @@ export async function exportUserData(db: Database, userId: string, now: Date) {
         state: practices.state,
         riskCheckStatus: practices.riskCheckStatus,
         riskCheckLevel: practices.riskCheckLevel,
+        routineId: practices.routineId,
+        routinePosition: practices.routinePosition,
         createdAt: practices.createdAt,
         updatedAt: practices.updatedAt,
       })
@@ -301,6 +305,17 @@ export async function exportUserData(db: Database, userId: string, now: Date) {
       .from(completions)
       .where(eq(completions.userId, userId))
       .orderBy(asc(completions.practiceId), asc(completions.localDate)),
+    db
+      .select({
+        id: routines.id,
+        name: routines.name,
+        position: routines.position,
+        createdAt: routines.createdAt,
+        updatedAt: routines.updatedAt,
+      })
+      .from(routines)
+      .where(eq(routines.userId, userId))
+      .orderBy(asc(routines.position), asc(routines.id)),
   ]);
 
   const schedulesByPractice = new Map<string, Array<{ weekdays: number[]; validFrom: string }>>();
@@ -355,6 +370,8 @@ export async function exportUserData(db: Database, userId: string, now: Date) {
     experiments: experimentRows,
     /** A Habit's local date it was done on, or the day an Action was marked done. */
     completions: completionRows,
+    /** Habits name their Routine with routineId and routinePosition. */
+    routines: routineRows,
     aiUsage: {
       byMonth: usageRows.map((row) => ({ ...row, costUsd: Number(row.costUsd) })),
     },

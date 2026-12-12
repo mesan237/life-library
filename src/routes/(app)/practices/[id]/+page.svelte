@@ -81,6 +81,9 @@
   {:else if data.reviewed === "dropped"}
     <p class="toast" role="status">Dropped. It no longer appears on Today.</p>
   {/if}
+  {#if data.routineSaved}
+    <p class="toast" role="status">Routine saved.</p>
+  {/if}
   {#if data.stopped}
     <p class="toast" role="status">Stopped. It no longer appears on Today.</p>
   {/if}
@@ -210,6 +213,29 @@
     {/if}
   {/if}
 
+  {#if adoptedHabit}
+    {#if data.routines.length === 0}
+      <p class="hint">
+        Group it with other Habits: <a href={resolve("/(app)/routines")}>create a Routine</a>.
+      </p>
+    {:else}
+      <form method="POST" action="?/routine" class="routine">
+        <label for="routine">Routine</label>
+        <div class="actions">
+          <select id="routine" name="routine">
+            <option value="" selected={practice.routineId === null}>No Routine</option>
+            {#each data.routines as routine (routine.id)}
+              <option value={routine.id} selected={practice.routineId === routine.id}>
+                {routine.name}
+              </option>
+            {/each}
+          </select>
+          <button class="secondary" type="submit">Save Routine</button>
+        </div>
+      </form>
+    {/if}
+  {/if}
+
   {#if practice.state === "established"}
     <form method="POST" action="?/stop" class="actions">
       <button class="secondary" type="submit">Stop this Habit</button>
@@ -261,6 +287,11 @@
   dd {
     margin: 0.25rem 0 0;
     overflow-wrap: anywhere;
+  }
+  .routine select {
+    width: auto;
+    flex: 1 1 12rem;
+    margin: 0;
   }
   .progress {
     font-weight: 600;

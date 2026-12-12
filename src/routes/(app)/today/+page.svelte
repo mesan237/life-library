@@ -9,6 +9,21 @@
 
   let { data, form }: PageProps = $props();
   let today = $derived(data.today);
+  // Consecutive Habits of one Routine form a group; the server sends them in order,
+  // ungrouped ones last (UX spec §7.1).
+  let groups = $derived(
+    today.habits.reduce<Array<{ key: string; name: string | null; habits: typeof today.habits }>>(
+      (all, habit) => {
+        const key = habit.routine?.id ?? "";
+        const last = all.at(-1);
+        if (last?.key === key) last.habits.push(habit);
+        else all.push({ key, name: habit.routine?.name ?? null, habits: [habit] });
+        return all;
+      },
+      []
+    )
+  );
+  let grouped = $derived(groups.some((group) => group.name !== null));
 
   const days = [
     { daysAgo: 0, label: "Today", href: resolve("/(app)/today") },
@@ -77,18 +92,23 @@
     {#if today.habits.length === 0}
       <p class="hint">No Habits scheduled for this day.</p>
     {:else}
-      <ul class="ticks">
-        {#each today.habits as habit (habit.id)}
-          <li>
-            {@render tick("habit", habit.id, habit.title, habit.done)}
-            {#if habit.experiment}
-              <span class="hint progress">
-                Day {habit.experiment.day} of {habit.experiment.length}
-              </span>
-            {/if}
-          </li>
-        {/each}
-      </ul>
+      {#each groups as group (group.key)}
+        {#if grouped}
+          <h3>{group.name ?? "Other Habits"}</h3>
+        {/if}
+        <ul class="ticks">
+          {#each group.habits as habit (habit.id)}
+            <li>
+              {@render tick("habit", habit.id, habit.title, habit.done)}
+              {#if habit.experiment}
+                <span class="hint progress">
+                  Day {habit.experiment.day} of {habit.experiment.length}
+                </span>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      {/each}
     {/if}
   </section>
 
@@ -129,6 +149,12 @@
   h2 {
     font-size: 1.1rem;
     margin-top: 1.5rem;
+  }
+  h3 {
+    font-size: 1rem;
+    margin: 1rem 0 0.25rem;
+    color: var(--muted);
+    overflow-wrap: anywhere;
   }
   .panel h2 {
     margin-top: 0;

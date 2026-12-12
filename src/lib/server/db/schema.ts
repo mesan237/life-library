@@ -618,6 +618,30 @@ export const extractionRuns = pgTable(
 
 // Practice module (M2) -----------------------------------------------------------
 
+/**
+ * A named, ordered group of Habits done together, such as an evening wind-down
+ * (GLOSSARY). A Habit is in at most one Routine (M2 spec decision 1).
+ */
+export const routines = pgTable(
+  "routines",
+  {
+    id: text().primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    /** Its place among the user's Routines, smallest first. */
+    position: integer().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+    updatedAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (table) => [
+    unique().on(table.id, table.userId),
+    index().on(table.userId, table.position),
+    check("routines_name_check", sql`length(${table.name}) between 1 and 60`),
+  ]
+);
+
 export const PRACTICE_KINDS = ["habit", "action"] as const;
 export const HABIT_STATES = ["queued", "experimenting", "established", "inactive"] as const;
 export const ACTION_STATES = ["queued", "open", "done"] as const;
@@ -660,6 +684,9 @@ export const practices = pgTable(
     riskCheckNextAttemptAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     riskCheckPromptVersion: text(),
     riskCheckUpdatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    /** For a Habit: the Routine it is in, if any, and its place there (smallest first). */
+    routineId: text(),
+    routinePosition: integer(),
     createdAt: timestamp({ withTimezone: true }).notNull(),
     updatedAt: timestamp({ withTimezone: true }).notNull(),
   },
@@ -669,6 +696,13 @@ export const practices = pgTable(
       columns: [table.discoveryId, table.userId],
       foreignColumns: [discoveries.id, discoveries.userId],
     }).onDelete("set null"),
+    // Deleting a Routine keeps its Habits (the migration nulls only routine_id).
+    foreignKey({
+      columns: [table.routineId, table.userId],
+      foreignColumns: [routines.id, routines.userId],
+    }).onDelete("set null"),
+    index().on(table.routineId, table.routinePosition),
+    check("practices_routine_check", sql`${table.routineId} is null or ${table.kind} = 'habit'`),
     index().on(table.userId, table.state, table.createdAt),
     index().on(table.discoveryId),
     index().on(table.riskCheckStatus, table.riskCheckNextAttemptAt),

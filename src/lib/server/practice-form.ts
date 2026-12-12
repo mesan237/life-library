@@ -57,3 +57,9 @@ export const REVIEW_MESSAGES: Record<Exclude<ReviewFailure, "not_found">, string
   title_too_long: PRACTICE_MESSAGES.title_too_long,
   schedule_empty: PRACTICE_MESSAGES.schedule_empty,
 };
+
+/** Why a Routine name was refused (UX spec §7.7). */
+export const ROUTINE_MESSAGES = {
+  name_empty: "Give the Routine a name.",
+  name_too_long: "Keep the name under 60 characters.",
+} as const;

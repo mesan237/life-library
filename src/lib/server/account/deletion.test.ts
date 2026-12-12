@@ -20,6 +20,7 @@ import {
   practiceSchedules,
   experiments,
   completions,
+  routines,
   invitations,
   notes,
   processingSteps,
@@ -78,6 +79,7 @@ const OWNED = {
   practice_schedules: practiceSchedules,
   experiments,
   completions,
+  routines,
 };
 
 describe("account: deletion", () => {

@@ -307,11 +307,18 @@ describe("practice: Completions, schedule versions and Today", () => {
       daysAgo: 0,
       reviewsDue: [{ practiceId: ended, title: "Ended Habit", endDate: "2026-12-07" }],
       habits: [
-        { id: ended, title: "Ended Habit", done: false, experiment: { day: 7, length: 7 } },
+        {
+          id: ended,
+          title: "Ended Habit",
+          done: false,
+          routine: null,
+          experiment: { day: 7, length: 7 },
+        },
         {
           id: saturdays,
           title: "Saturday Habit",
           done: true,
+          routine: null,
           experiment: { day: 3, length: 21 },
         },
       ],
@@ -346,6 +353,7 @@ describe("practice: Completions, schedule versions and Today", () => {
       id: ended,
       title: "Ended Habit",
       done: false,
+      routine: null,
       experiment: null,
     });
   });
