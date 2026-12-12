@@ -285,6 +285,7 @@ export async function exportUserData(db: Database, userId: string, now: Date) {
         outcome: experiments.outcome,
         reviewNote: experiments.reviewNote,
         reviewedAt: experiments.reviewedAt,
+        waitingForRiskCheck: experiments.waitingForRiskCheck,
         createdAt: experiments.createdAt,
       })
       .from(experiments)

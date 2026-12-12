@@ -7,16 +7,25 @@ import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { RiskLevel } from "../ai";
 import type { Clock } from "../clock";
 import type { Database } from "../db";
-import { PRACTICE_KINDS, type PRACTICE_STATES, practiceSchedules, practices } from "../db/schema";
+import { experiments, practiceSchedules, practices } from "../db/schema";
+import { localToday, scheduleFrom } from "./completion";
 import { ownsDiscovery } from "../library";
 import type { WorkReason } from "../processing/lifecycle";
 import { freshRiskCheck, type RiskCheck, type RiskCheckQueue } from "./risk";
-import { scheduleVersions, tidyWeekdays, weekdaysOn } from "./schedule";
+import {
+  checkPracticeInput,
+  type PracticeFailure,
+  type PracticeInput,
+  type PracticeKind,
+  type PracticeState,
+} from "./input";
+import { scheduleVersions, weekdaysOn } from "./schedule";
 
 export * from "./risk";
 export * from "./adoption";
 export * from "./completion";
 export * from "./today";
+export * from "./review";
 export { weekdaysOn, type ScheduleVersion } from "./schedule";
 
 export type PracticeDependencies = {
@@ -26,24 +35,7 @@ export type PracticeDependencies = {
   queue?: RiskCheckQueue | undefined;
 };
 
-export type PracticeKind = (typeof PRACTICE_KINDS)[number];
-export type PracticeState = (typeof PRACTICE_STATES)[number];
-
-export const PRACTICE_LIMITS = { titleLength: 120, whyLength: 1_000 } as const;
-
-/** ISO weekdays: 1 Monday … 7 Sunday. */
-export const EVERY_DAY = [1, 2, 3, 4, 5, 6, 7] as const;
-
-export type PracticeInput = {
-  kind: string;
-  title: string;
-  why?: string | undefined;
-  /** ISO weekdays, for a Habit; ignored for an Action. */
-  weekdays?: readonly number[] | undefined;
-};
-
-export type PracticeFailure =
-  "kind_invalid" | "title_empty" | "title_too_long" | "why_too_long" | "schedule_empty";
+export * from "./input";
 
 export type Practice = {
   id: string;
@@ -64,50 +56,6 @@ export type Practice = {
   createdAt: Date;
   updatedAt: Date;
 };
-
-/** Characters as Postgres counts them (code points), so limits agree with the table's checks. */
-const lengthOf = (value: string) => Array.from(value).length;
-
-function tidy(value: string): string {
-  return value.normalize("NFC").trim().replace(/\s+/g, " ");
-}
-
-const isKind = (value: string): value is PracticeKind =>
-  (PRACTICE_KINDS as readonly string[]).includes(value);
-
-type CheckedInput = {
-  kind: PracticeKind;
-  title: string;
-  why: string | null;
-  weekdays: number[] | null;
-};
-
-/** Checks and tidies what the user typed. The why is kept as written, apart from outer whitespace. */
-export function checkPracticeInput(
-  input: PracticeInput
-): { ok: true; practice: CheckedInput } | { ok: false; reason: PracticeFailure } {
-  const kind = input.kind.trim();
-  if (!isKind(kind)) return { ok: false, reason: "kind_invalid" };
-  const title = tidy(input.title);
-  if (!title) return { ok: false, reason: "title_empty" };
-  if (lengthOf(title) > PRACTICE_LIMITS.titleLength) return { ok: false, reason: "title_too_long" };
-  const why = input.why?.normalize("NFC").trim() ? input.why.normalize("NFC").trim() : null;
-  if (why && lengthOf(why) > PRACTICE_LIMITS.whyLength)
-    return { ok: false, reason: "why_too_long" };
-  let weekdays: number[] | null = null;
-  if (kind === "habit") {
-    weekdays = tidyWeekdays(input.weekdays ?? []);
-    if (weekdays.length === 0) return { ok: false, reason: "schedule_empty" };
-  }
-  return { ok: true, practice: { kind, title, why, weekdays } };
-}
-
-/**
- * The date a queued Habit's only schedule version is valid from. Its exact value
- * doesn't matter: Completions only exist once a Habit is adopted, and
- * `scheduleOn` falls back to the earliest version for earlier dates.
- */
-const today = (clock: Clock) => clock.now().toISOString().slice(0, 10);
 
 export type CreatePracticeInput = PracticeInput & {
   /** The Discovery it is made from, if any. */
@@ -130,6 +78,7 @@ export async function createPractice(
   const { kind, title, why, weekdays } = checked.practice;
   const id = randomUUID();
   const now = clock.now();
+  const today = await localToday({ db, clock }, userId);
   await db.transaction(async (tx) => {
     await tx.insert(practices).values({
       id,
@@ -150,7 +99,7 @@ export async function createPractice(
         userId,
         practiceId: id,
         weekdays,
-        validFrom: today(clock),
+        validFrom: today,
         createdAt: now,
       });
   });
@@ -173,6 +122,7 @@ export async function editPractice(
   if (!checked.ok) return checked;
   const { kind, title, why, weekdays } = checked.practice;
   const now = clock.now();
+  const today = await localToday({ db, clock }, userId);
   const result = await db.transaction(async (tx) => {
     const [current] = await tx
       .select({ kind: practices.kind, title: practices.title, why: practices.why })
@@ -205,21 +155,31 @@ export async function editPractice(
         reason: exists ? ("not_queued" as const) : ("not_found" as const),
       };
     }
-    // A queued Practice has never counted a day, so its schedule is simply replaced.
-    await tx
-      .delete(practiceSchedules)
-      .where(
-        and(eq(practiceSchedules.userId, userId), eq(practiceSchedules.practiceId, practiceId))
-      );
-    if (weekdays)
-      await tx.insert(practiceSchedules).values({
-        id: randomUUID(),
-        userId,
-        practiceId,
-        weekdays,
-        validFrom: today(clock),
-        createdAt: now,
-      });
+    const adoptedBefore =
+      (await tx.$count(
+        experiments,
+        and(eq(experiments.userId, userId), eq(experiments.practiceId, practiceId))
+      )) > 0;
+    if (adoptedBefore) {
+      // Back in the queue after a drop or a stop: its past days keep their schedule.
+      if (weekdays) await scheduleFrom(tx, userId, practiceId, weekdays, today, now);
+    } else {
+      // Never adopted, so it has never counted a day: the schedule is simply replaced.
+      await tx
+        .delete(practiceSchedules)
+        .where(
+          and(eq(practiceSchedules.userId, userId), eq(practiceSchedules.practiceId, practiceId))
+        );
+      if (weekdays)
+        await tx.insert(practiceSchedules).values({
+          id: randomUUID(),
+          userId,
+          practiceId,
+          weekdays,
+          validFrom: today,
+          createdAt: now,
+        });
+    }
     return { ok: true as const, rewritten };
   });
   if (!result.ok) return result;

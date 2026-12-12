@@ -1,12 +1,12 @@
 // Practice module: the Today screen's content (M2 ticket 04; M2 spec, "Today";
 // UX spec §7.1). Re-exported from ./index.
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { getPracticeSettings } from "../account";
 import type { Clock } from "../clock";
 import type { Database } from "../db";
 import { completions, experiments, practices } from "../db/schema";
 import { addDays, daysBetween, isoWeekday, localDate } from "../local-date";
-import { COMPLETION_DAYS } from "./completion";
+import { adoptionStart, COMPLETION_DAYS } from "./completion";
 import { scheduleVersions, weekdaysOn } from "./schedule";
 
 export type TodayHabit = {
@@ -64,11 +64,13 @@ export async function todayView(
         practiceId: experiments.practiceId,
         startDate: experiments.startDate,
         endDate: experiments.endDate,
+        outcome: experiments.outcome,
         reviewedAt: experiments.reviewedAt,
+        waitingForRiskCheck: experiments.waitingForRiskCheck,
       })
       .from(experiments)
       .where(eq(experiments.userId, userId))
-      .orderBy(asc(experiments.endDate)),
+      .orderBy(desc(experiments.startDate), desc(experiments.createdAt)),
     db
       .select({ practiceId: completions.practiceId })
       .from(completions)
@@ -77,14 +79,19 @@ export async function todayView(
   const doneThatDay = new Set(doneRows.map((row) => row.practiceId));
   const titles = new Map(all.map((practice) => [practice.id, practice.title]));
 
-  // The latest adoption of each Habit, and its unreviewed Experiment.
-  const since = new Map<string, string>();
+  // Each Habit's Experiments, newest first; its current Adoption's start; its
+  // unreviewed Experiment; and those waiting for a new title's risk check.
+  const history = new Map<string, typeof experimentRows>();
+  for (const experiment of experimentRows)
+    history.set(experiment.practiceId, [...(history.get(experiment.practiceId) ?? []), experiment]);
+  const since = new Map<string, string | null>();
   const open = new Map<string, { startDate: string; endDate: string }>();
-  for (const experiment of experimentRows) {
-    const latest = since.get(experiment.practiceId);
-    if (!latest || experiment.startDate > latest)
-      since.set(experiment.practiceId, experiment.startDate);
-    if (!experiment.reviewedAt) open.set(experiment.practiceId, experiment);
+  const waiting = new Set<string>();
+  for (const [practiceId, list] of history) {
+    since.set(practiceId, adoptionStart(list));
+    const unreviewed = list.find((experiment) => !experiment.reviewedAt);
+    if (unreviewed?.waitingForRiskCheck) waiting.add(practiceId);
+    else if (unreviewed) open.set(practiceId, unreviewed);
   }
 
   const adopted = all.filter(
@@ -102,7 +109,9 @@ export async function todayView(
     .filter((practice) => {
       const start = since.get(practice.id);
       return (
+        !waiting.has(practice.id) &&
         start !== undefined &&
+        start !== null &&
         start <= date &&
         (weekdaysOn(versions.get(practice.id) ?? [], date)?.includes(weekday) ?? false)
       );
@@ -125,6 +134,7 @@ export async function todayView(
     daysAgo: back,
     reviewsDue: [...open.entries()]
       .filter(([, experiment]) => experiment.endDate <= today)
+      .sort(([, a], [, b]) => a.endDate.localeCompare(b.endDate))
       .map(([practiceId, experiment]) => ({
         practiceId,
         title: titles.get(practiceId) ?? "",

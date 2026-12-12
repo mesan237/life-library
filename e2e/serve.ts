@@ -32,6 +32,7 @@ const server = spawn(process.execPath, ["build"], {
     BETTER_AUTH_URL: origin,
     BETTER_AUTH_SECRET: "e2e-only-secret-not-used-anywhere-else-0000",
     AI_MODEL: "fake:echo",
+    TEST_CLOCK: "1",
   },
 });
 const stop = () => server.kill();

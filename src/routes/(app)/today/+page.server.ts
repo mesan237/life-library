@@ -15,7 +15,8 @@ const backTo = (daysAgo: number) => (daysAgo ? `/today?day=${String(daysAgo)}` :
 
 export const load: PageServerLoad = async ({ locals, url }) => {
   const user = requireUser(locals);
-  const { db, clock } = await getApp();
+  const { db, clockFor } = await getApp();
+  const clock = clockFor(user.id);
   return { today: await todayView({ db, clock }, user.id, daysAgoOf(url.searchParams.get("day"))) };
 };
 
@@ -24,7 +25,8 @@ export const actions: Actions = {
   habit: async ({ locals, request }) => {
     const user = requireUser(locals);
     const form = await request.formData();
-    const { db, clock } = await getApp();
+    const { db, clockFor } = await getApp();
+    const clock = clockFor(user.id);
     const result = await setHabitDone(
       { db, clock },
       user.id,
@@ -42,7 +44,8 @@ export const actions: Actions = {
   action: async ({ locals, request }) => {
     const user = requireUser(locals);
     const form = await request.formData();
-    const { db, clock } = await getApp();
+    const { db, clockFor } = await getApp();
+    const clock = clockFor(user.id);
     const result = await setActionDone(
       { db, clock },
       user.id,

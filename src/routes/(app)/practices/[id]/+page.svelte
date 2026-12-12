@@ -70,6 +70,23 @@
   {#if data.scheduled}
     <p class="toast" role="status">Schedule changed. It applies from today.</p>
   {/if}
+  {#if data.reviewed === "integrated"}
+    <p class="toast" role="status">It's now an Established Habit.</p>
+  {:else if data.reviewed === "adjusted"}
+    <p class="toast" role="status">
+      {data.progress?.waitingForRiskCheck
+        ? "Saved. The new Experiment starts once the new title's risk is checked."
+        : "A new Experiment has started."}
+    </p>
+  {:else if data.reviewed === "dropped"}
+    <p class="toast" role="status">Dropped. It no longer appears on Today.</p>
+  {/if}
+  {#if data.stopped}
+    <p class="toast" role="status">Stopped. It no longer appears on Today.</p>
+  {/if}
+  {#if data.requeued}
+    <p class="toast" role="status">Back in the Adoption Queue.</p>
+  {/if}
   {#if risk?.level === "high"}
     <div class="panel high" role="note">
       <p><strong>{HIGH_TITLE}</strong> {HIGH_MESSAGE}</p>
@@ -79,7 +96,7 @@
   <p class="hint">
     {PRACTICE_KIND_LABELS[practice.kind]} · {PRACTICE_STATE_LABELS[practice.state]}
   </p>
-  {#if !queued}
+  {#if practice.state === "experimenting"}
     <p class="hint">You can change the title when you review the Experiment.</p>
   {/if}
 
@@ -107,11 +124,25 @@
   </section>
 
   <dl>
-    {#if data.experiment}
+    {#if data.progress?.waitingForRiskCheck}
       <dt>Experiment</dt>
       <dd>
-        <CalendarDate date={data.experiment.startDate} /> to
-        <CalendarDate date={data.experiment.endDate} />
+        {data.progress.length} days, starting once the new title's risk is checked.
+      </dd>
+    {:else if data.progress}
+      <dt>Experiment</dt>
+      <dd>
+        <CalendarDate date={data.progress.startDate} /> to
+        <CalendarDate date={data.progress.endDate} />
+      </dd>
+      <dd class="progress">
+        Day {data.progress.day} of {data.progress.length} · done on {data.progress.doneDays} of
+        {data.progress.scheduledDays} scheduled days
+      </dd>
+    {:else if data.record}
+      <dt>Record</dt>
+      <dd>
+        Done on {data.record.doneDays} of the last {data.record.scheduledDays} scheduled days
       </dd>
     {/if}
     {#if practice.weekdays}
@@ -142,6 +173,21 @@
     </p>
   {/if}
 
+  {#if data.progress && !data.progress.waitingForRiskCheck}
+    {#if data.progress.reviewDue}
+      <p class="panel due">
+        Your Experiment has ended.
+        <a class="button" href={resolve("/(app)/practices/[id]/review", { id: practice.id })}>
+          Review it
+        </a>
+      </p>
+    {:else}
+      <p class="actions">
+        <a href={resolve("/(app)/practices/[id]/review", { id: practice.id })}>Review now</a>
+      </p>
+    {/if}
+  {/if}
+
   {#if adoptedHabit}
     {#if data.changingSchedule || form?.scheduleForm}
       <form method="POST" action="?/schedule" class="panel">
@@ -162,6 +208,18 @@
         <a href={resolve("/(app)/practices/[id]?schedule", { id: practice.id })}>Change schedule</a>
       </p>
     {/if}
+  {/if}
+
+  {#if practice.state === "established"}
+    <form method="POST" action="?/stop" class="actions">
+      <button class="secondary" type="submit">Stop this Habit</button>
+    </form>
+  {/if}
+
+  {#if practice.state === "inactive"}
+    <form method="POST" action="?/requeue" class="actions">
+      <button class="secondary" type="submit">Put back in the Adoption Queue</button>
+    </form>
   {/if}
 
   {#if adoptedAction}
@@ -203,6 +261,15 @@
   dd {
     margin: 0.25rem 0 0;
     overflow-wrap: anywhere;
+  }
+  .progress {
+    font-weight: 600;
+  }
+  .due {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
   }
   .why {
     white-space: pre-line;
