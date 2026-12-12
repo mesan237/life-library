@@ -4,7 +4,7 @@ import { and, asc, desc, eq } from "drizzle-orm";
 import { getPracticeSettings } from "../account";
 import type { Clock } from "../clock";
 import type { Database } from "../db";
-import { completions, experiments, practices } from "../db/schema";
+import { completions, experiments, practices, routines } from "../db/schema";
 import { addDays, daysBetween, isoWeekday, localDate } from "../local-date";
 import { adoptionStart, COMPLETION_DAYS } from "./completion";
 import { scheduleVersions, weekdaysOn } from "./schedule";
@@ -13,6 +13,8 @@ export type TodayHabit = {
   id: string;
   title: string;
   done: boolean;
+  /** The Routine it is shown under; null for "Other Habits". */
+  routine: { id: string; name: string } | null;
   /** For a Habit in an Experiment: "Day `day` of `length`". */
   experiment: { day: number; length: number } | null;
 };
@@ -24,7 +26,10 @@ export type TodayView = {
   daysAgo: number;
   /** Experiments that have reached their end date and wait for review. */
   reviewsDue: Array<{ practiceId: string; title: string; endDate: string }>;
-  /** Habits in an Experiment or Established and scheduled that day, oldest first. */
+  /**
+   * Habits in an Experiment or Established and scheduled that day: each Routine's
+   * in order, Routines in order, then the others, oldest first.
+   */
   habits: TodayHabit[];
   /** Open Actions, and those marked done that day so they can be undone. */
   actions: Array<{ id: string; title: string; done: boolean }>;
@@ -48,13 +53,15 @@ export async function todayView(
   const today = localDate(clock.now(), settings?.timeZone ?? null);
   const date = addDays(today, -back);
 
-  const [all, experimentRows, doneRows] = await Promise.all([
+  const [all, experimentRows, doneRows, routineRows] = await Promise.all([
     db
       .select({
         id: practices.id,
         kind: practices.kind,
         state: practices.state,
         title: practices.title,
+        routineId: practices.routineId,
+        routinePosition: practices.routinePosition,
       })
       .from(practices)
       .where(eq(practices.userId, userId))
@@ -75,7 +82,14 @@ export async function todayView(
       .select({ practiceId: completions.practiceId })
       .from(completions)
       .where(and(eq(completions.userId, userId), eq(completions.localDate, date))),
+    db
+      .select({ id: routines.id, name: routines.name })
+      .from(routines)
+      .where(eq(routines.userId, userId))
+      .orderBy(asc(routines.position), asc(routines.createdAt), asc(routines.id)),
   ]);
+  const routineOrder = new Map(routineRows.map((routine, index) => [routine.id, index]));
+  const routineOf = new Map(routineRows.map((routine) => [routine.id, routine]));
   const doneThatDay = new Set(doneRows.map((row) => row.practiceId));
   const titles = new Map(all.map((practice) => [practice.id, practice.title]));
 
@@ -94,11 +108,23 @@ export async function todayView(
     else if (unreviewed) open.set(practiceId, unreviewed);
   }
 
-  const adopted = all.filter(
-    (practice) =>
-      practice.kind === "habit" &&
-      (practice.state === "experimenting" || practice.state === "established")
-  );
+  // Routines in order, each Routine's Habits in order, then the ungrouped ones;
+  // the stable sort keeps the oldest first among equals.
+  const rank = (practice: (typeof all)[number]) =>
+    practice.routineId === null
+      ? [routineRows.length, 0]
+      : [routineOrder.get(practice.routineId) ?? routineRows.length, practice.routinePosition ?? 0];
+  const adopted = all
+    .filter(
+      (practice) =>
+        practice.kind === "habit" &&
+        (practice.state === "experimenting" || practice.state === "established")
+    )
+    .sort((a, b) => {
+      const [ra = 0, pa = 0] = rank(a);
+      const [rb = 0, pb = 0] = rank(b);
+      return ra - rb || pa - pb;
+    });
   const versions = await scheduleVersions(
     db,
     userId,
@@ -123,6 +149,7 @@ export async function todayView(
         id: practice.id,
         title: practice.title,
         done: doneThatDay.has(practice.id),
+        routine: practice.routineId ? (routineOf.get(practice.routineId) ?? null) : null,
         experiment: experiment
           ? { day: Math.min(daysBetween(experiment.startDate, date) + 1, length), length }
           : null,

@@ -32,6 +32,7 @@ const EXPORTED_TABLES = {
   practice_schedules: "practices[].schedules",
   experiments: "experiments",
   completions: "completions",
+  routines: "routines",
 };
 
 describe("account: data export", () => {
@@ -153,6 +154,13 @@ describe("account: data export", () => {
     expect(exported.experiments).toEqual([
       expect.objectContaining({ practiceId: exported.practices[0]?.id, outcome: null }),
     ]);
+    expect(exported.routines).toEqual([
+      expect.objectContaining({ name: "ALPHA Mornings", position: 1 }),
+    ]);
+    expect(exported.practices[0]).toMatchObject({
+      routineId: exported.routines[0]?.id,
+      routinePosition: 1,
+    });
     expect(exported.completions).toEqual([
       expect.objectContaining({ practiceId: exported.practices[0]?.id, localDate: "2026-12-11" }),
     ]);

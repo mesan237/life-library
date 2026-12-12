@@ -26,6 +26,7 @@ export * from "./adoption";
 export * from "./completion";
 export * from "./today";
 export * from "./review";
+export * from "./routine";
 export { weekdaysOn, type ScheduleVersion } from "./schedule";
 
 export type PracticeDependencies = {
@@ -53,6 +54,8 @@ export type Practice = {
   riskCheck: RiskCheck;
   /** Its result, once completed for the current wording; read through `risksOf`. */
   riskCheckLevel: RiskLevel | null;
+  /** For a Habit: the Routine it is in, if any. */
+  routineId: string | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -141,7 +144,15 @@ export async function editPractice(
     const updated = current
       ? await tx
           .update(practices)
-          .set({ kind, title, why, updatedAt: now, ...(rewritten ? freshRiskCheck(now) : {}) })
+          .set({
+            kind,
+            title,
+            why,
+            updatedAt: now,
+            ...(rewritten ? freshRiskCheck(now) : {}),
+            // Only a Habit can be in a Routine.
+            ...(kind === "action" ? { routineId: null, routinePosition: null } : {}),
+          })
           .where(and(eq(practices.userId, userId), eq(practices.id, practiceId)))
           .returning({ id: practices.id })
       : [];
@@ -211,6 +222,7 @@ const practiceColumns = {
   riskCheckStatus: practices.riskCheckStatus,
   riskCheckReason: practices.riskCheckReason,
   riskCheckLevel: practices.riskCheckLevel,
+  routineId: practices.routineId,
   createdAt: practices.createdAt,
   updatedAt: practices.updatedAt,
 };

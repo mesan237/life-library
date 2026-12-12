@@ -12,11 +12,13 @@ import {
   editPractice,
   experimentProgress,
   getPractice,
+  listRoutines,
   recentRecord,
   requeuePractice,
   retryRiskCheck,
   risksOf,
   setActionDone,
+  setRoutine,
   stopHabit,
 } from "#lib/server/practice/index.ts";
 import { error, fail, redirect } from "@sveltejs/kit";
@@ -42,12 +44,18 @@ export const load: PageServerLoad = async ({ locals, params, url, depends }) => 
     practice.state === "established"
       ? await recentRecord({ db, clock }, user.id, practice.id)
       : null;
+  const routines =
+    practice.state === "experimenting" || practice.state === "established"
+      ? (await listRoutines({ db }, user.id)).map(({ id, name }) => ({ id, name }))
+      : [];
   const reviewed = url.searchParams.get("reviewed");
   return {
     practice,
     risk,
     progress,
     record,
+    routines,
+    routineSaved: url.searchParams.has("routine"),
     reviewed:
       reviewed === "integrated" || reviewed === "adjusted" || reviewed === "dropped"
         ? reviewed
@@ -122,6 +130,28 @@ export const actions: Actions = {
     const result = await retryRiskCheck({ db, clock, queue }, user.id, params.id);
     if (!result.ok && result.reason === "not_found") error(404, "Practice not found");
     redirect(303, `/practices/${params.id}`);
+  },
+
+  routine: async ({ locals, params, request }) => {
+    const user = requireUser(locals);
+    const routineId = formText(await request.formData(), "routine");
+    const { db, clockFor } = await getApp();
+    const result = await setRoutine(
+      { db, clock: clockFor(user.id) },
+      user.id,
+      params.id,
+      routineId === "" ? null : routineId
+    );
+    if (!result.ok) {
+      if (result.reason === "not_found") error(404, "Practice not found");
+      return fail(409, {
+        message:
+          result.reason === "not_habit"
+            ? "Only a Habit can be in a Routine."
+            : "That Routine no longer exists.",
+      });
+    }
+    redirect(303, `/practices/${params.id}?routine`);
   },
 
   stop: async ({ locals, params }) => {

@@ -51,6 +51,7 @@
 {#if data.deleted}<p class="toast" role="status">Practice deleted.</p>{/if}
 <p class="actions">
   <a class="button" href={resolve("/(app)/practices/new")}>Add a Practice</a>
+  <a href={resolve("/(app)/routines")}>Routines</a>
 </p>
 
 {#each sections as section (section.id)}
@@ -97,6 +98,12 @@
   .count {
     font-weight: 400;
     color: var(--muted);
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
   }
   .toast {
     background: var(--panel);
