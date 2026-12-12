@@ -614,3 +614,17 @@ export async function claimIdsOf(
     .orderBy(asc(claims.position));
   return rows.map((row) => row.id);
 }
+
+/** True when the Discovery exists and is the user's. */
+export async function ownsDiscovery(
+  { db }: Pick<LibraryDependencies, "db">,
+  userId: string,
+  discoveryId: string
+): Promise<boolean> {
+  return (
+    (await db.$count(
+      discoveries,
+      and(eq(discoveries.userId, userId), eq(discoveries.id, discoveryId))
+    )) > 0
+  );
+}

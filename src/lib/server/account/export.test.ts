@@ -28,6 +28,8 @@ const EXPORTED_TABLES = {
   evaluations: "evaluations",
   evidence: "evidence",
   ai_usage: "aiUsage.byMonth",
+  practices: "practices",
+  practice_schedules: "practices[].schedules",
 };
 
 describe("account: data export", () => {
@@ -129,6 +131,16 @@ describe("account: data export", () => {
       expect.objectContaining({
         evaluationId: exported.evaluations[0]?.id,
         title: "ALPHA Light and the circadian clock",
+      }),
+    ]);
+    expect(exported.practices).toEqual([
+      expect.objectContaining({
+        discoveryId: seeded.discoveryId,
+        kind: "habit",
+        title: "ALPHA Go outside after waking",
+        why: "ALPHA why",
+        state: "queued",
+        schedules: [{ weekdays: [1, 2, 3, 4, 5], validFrom: "2026-12-11" }],
       }),
     ]);
   });

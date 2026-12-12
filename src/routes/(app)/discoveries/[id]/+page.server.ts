@@ -20,6 +20,7 @@ import {
 import { nextMonthStart } from "#lib/server/ai/index.ts";
 import { latestEvaluations, latestVerdicts } from "#lib/server/evaluation/index.ts";
 import { getProcessing, retryStep } from "#lib/server/processing/index.ts";
+import { practicesOfDiscovery } from "#lib/server/practice/index.ts";
 import { error, fail, redirect } from "@sveltejs/kit";
 import type { Actions, PageServerLoad } from "./$types";
 
@@ -61,6 +62,7 @@ export const load: PageServerLoad = async ({ locals, params, url, depends }) => 
         discovery.claims.map((claim) => claim.id)
       )
     ),
+    practices: await practicesOfDiscovery({ db }, user.id, discovery.id),
     quotaResetsOn: nextMonthStart(clock.now()),
     justCaptured: url.searchParams.has("captured"),
     confirmDelete: url.searchParams.has("delete"),

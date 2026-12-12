@@ -7,6 +7,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   customType,
+  date,
   check,
   foreignKey,
   index,
@@ -604,5 +605,92 @@ export const extractionRuns = pgTable(
       sql`${table.status} in ('pending', 'running', 'completed', 'failed', 'skipped')`
     ),
     check("extraction_runs_kind_check", sql`${table.kind} in ('first', 'find_more', 're_extract')`),
+  ]
+);
+
+// Practice module (M2) -----------------------------------------------------------
+
+export const PRACTICE_KINDS = ["habit", "action"] as const;
+export const HABIT_STATES = ["queued", "experimenting", "established", "inactive"] as const;
+export const ACTION_STATES = ["queued", "open", "done"] as const;
+export const PRACTICE_STATES = [
+  "queued",
+  "experimenting",
+  "established",
+  "inactive",
+  "open",
+  "done",
+] as const;
+
+/**
+ * Something the user intends to do (GLOSSARY): a Habit on a schedule or a
+ * one-time Action. Its Discovery link becomes null when the Discovery is
+ * deleted (P29); migration 0015 sets only `discovery_id` to null, never the user id.
+ */
+export const practices = pgTable(
+  "practices",
+  {
+    id: text().primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    discoveryId: text(),
+    /** Set when made from a Discovery, so a deleted Discovery can be told apart from none. */
+    madeFromDiscovery: boolean().notNull().default(false),
+    kind: text({ enum: PRACTICE_KINDS }).notNull(),
+    title: text().notNull(),
+    /** The user's own reason, in their words. */
+    why: text(),
+    state: text({ enum: PRACTICE_STATES }).notNull().default("queued"),
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+    updatedAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (table) => [
+    unique().on(table.id, table.userId),
+    foreignKey({
+      columns: [table.discoveryId, table.userId],
+      foreignColumns: [discoveries.id, discoveries.userId],
+    }).onDelete("set null"),
+    index().on(table.userId, table.state, table.createdAt),
+    index().on(table.discoveryId),
+    check("practices_kind_check", sql`${table.kind} in ('habit', 'action')`),
+    check(
+      "practices_state_check",
+      sql`(${table.kind} = 'habit' and ${table.state} in ('queued', 'experimenting', 'established', 'inactive'))
+        or (${table.kind} = 'action' and ${table.state} in ('queued', 'open', 'done'))`
+    ),
+    check("practices_title_check", sql`length(${table.title}) between 1 and 120`),
+    check("practices_why_check", sql`${table.why} is null or length(${table.why}) <= 1000`),
+  ]
+);
+
+/**
+ * Dated versions of a Habit's schedule (M2 spec decision 4): the version in force
+ * on a local date is the latest one valid from that date or before, so a change
+ * never alters which past days were scheduled. Weekdays are ISO: 1 Monday … 7 Sunday.
+ */
+export const practiceSchedules = pgTable(
+  "practice_schedules",
+  {
+    id: text().primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    practiceId: text().notNull(),
+    weekdays: integer().array().notNull(),
+    /** Local date (YYYY-MM-DD) from which this version applies. */
+    validFrom: date({ mode: "string" }).notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (table) => [
+    unique().on(table.practiceId, table.validFrom),
+    foreignKey({
+      columns: [table.practiceId, table.userId],
+      foreignColumns: [practices.id, practices.userId],
+    }).onDelete("cascade"),
+    check(
+      "practice_schedules_weekdays_check",
+      sql`cardinality(${table.weekdays}) between 1 and 7 and ${table.weekdays} <@ array[1, 2, 3, 4, 5, 6, 7]`
+    ),
   ]
 );

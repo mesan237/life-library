@@ -16,6 +16,8 @@ import {
   evaluations,
   evidence,
   extractionRuns,
+  practices,
+  practiceSchedules,
   invitations,
   notes,
   processingSteps,
@@ -70,6 +72,8 @@ const OWNED = {
   sessions,
   accounts,
   account_deletions: accountDeletions,
+  practices,
+  practice_schedules: practiceSchedules,
 };
 
 describe("account: deletion", () => {
