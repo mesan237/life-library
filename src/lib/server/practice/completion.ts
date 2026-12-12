@@ -23,8 +23,10 @@ export type CompletionFailure =
   | "not_adopted"
   /** Not local today or one of the two previous days, or not a date. */
   | "outside_window"
-  /** Before the Habit's current adoption started. */
+  /** Before the Habit's current Adoption started. */
   | "before_start"
+  /** Adjusted with a new title whose risk check hasn't ended yet. */
+  | "waiting_for_risk_check"
   /** The Habit's schedule, as it stood that day, didn't include it. */
   | "not_scheduled";
 
@@ -37,19 +39,43 @@ export async function localToday({ db, clock }: Dependencies, userId: string): P
 /** A real calendar date written YYYY-MM-DD. */
 const isDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && addDays(value, 0) === value;
 
-/** The start of the Habit's latest Experiment: the day it was last adopted. */
-export async function adoptedSince(
+type ExperimentDates = {
+  startDate: string;
+  outcome: string | null;
+  waitingForRiskCheck: boolean;
+};
+
+/**
+ * When the Habit's current Adoption began, from its Experiments, newest first:
+ * the latest one's start, carried back through every Experiment it replaced by
+ * "adjust", so an adjusted Habit keeps its earlier days.
+ */
+export function adoptionStart(newestFirst: readonly ExperimentDates[]): string | null {
+  const [latest, ...older] = newestFirst;
+  if (!latest) return null;
+  let since = latest.startDate;
+  for (const experiment of older) {
+    if (experiment.outcome !== "adjusted") break;
+    since = experiment.startDate;
+  }
+  return since;
+}
+
+/** The Habit's Experiments, newest first. */
+export async function experimentsOf(
   db: Database,
   userId: string,
   practiceId: string
-): Promise<string | null> {
-  const [latest] = await db
-    .select({ startDate: experiments.startDate })
+): Promise<ExperimentDates[]> {
+  return db
+    .select({
+      startDate: experiments.startDate,
+      outcome: experiments.outcome,
+      waitingForRiskCheck: experiments.waitingForRiskCheck,
+    })
     .from(experiments)
     .where(and(eq(experiments.userId, userId), eq(experiments.practiceId, practiceId)))
-    .orderBy(desc(experiments.startDate))
-    .limit(1);
-  return latest?.startDate ?? null;
+    .orderBy(desc(experiments.startDate), desc(experiments.createdAt));
 }
 
 /**
@@ -80,7 +106,9 @@ export async function setHabitDone(
     if (!isDate(date)) return { ok: false, reason: "outside_window" };
     const daysAgo = daysBetween(date, today);
     if (daysAgo < 0 || daysAgo >= COMPLETION_DAYS) return { ok: false, reason: "outside_window" };
-    const since = await adoptedSince(tx, userId, practiceId);
+    const history = await experimentsOf(tx, userId, practiceId);
+    if (history[0]?.waitingForRiskCheck) return { ok: false, reason: "waiting_for_risk_check" };
+    const since = adoptionStart(history);
     if (!since || date < since) return { ok: false, reason: "before_start" };
     const versions = (await scheduleVersions(tx, userId, [practiceId])).get(practiceId) ?? [];
     if (!weekdaysOn(versions, date)?.includes(isoWeekday(date)))
@@ -180,31 +208,45 @@ export async function changeSchedule(
     if (practice.state !== "experimenting" && practice.state !== "established")
       return { ok: false, reason: "not_adopted" };
 
-    // A version that starts today or later has governed no past day: replace it.
-    await tx
-      .delete(practiceSchedules)
-      .where(
-        and(
-          eq(practiceSchedules.userId, userId),
-          eq(practiceSchedules.practiceId, practiceId),
-          gte(practiceSchedules.validFrom, today)
-        )
-      );
-    const earlier = (await scheduleVersions(tx, userId, [practiceId])).get(practiceId) ?? [];
-    const unchanged = weekdaysOn(earlier, today)?.join() === days.join();
-    if (!unchanged)
-      await tx.insert(practiceSchedules).values({
-        id: randomUUID(),
-        userId,
-        practiceId,
-        weekdays: days,
-        validFrom: today,
-        createdAt: deps.clock.now(),
-      });
+    await scheduleFrom(tx, userId, practiceId, days, today, deps.clock.now());
     await tx
       .update(practices)
       .set({ updatedAt: deps.clock.now() })
       .where(and(eq(practices.userId, userId), eq(practices.id, practiceId)));
     return { ok: true };
+  });
+}
+
+/**
+ * Makes `weekdays` (already tidied, not empty) the Habit's schedule from local
+ * date `today` on. A version that starts today or later has governed no past
+ * day, so it is replaced; none is added when the schedule in force is the same.
+ */
+export async function scheduleFrom(
+  tx: Database,
+  userId: string,
+  practiceId: string,
+  weekdays: readonly number[],
+  today: string,
+  now: Date
+): Promise<void> {
+  await tx
+    .delete(practiceSchedules)
+    .where(
+      and(
+        eq(practiceSchedules.userId, userId),
+        eq(practiceSchedules.practiceId, practiceId),
+        gte(practiceSchedules.validFrom, today)
+      )
+    );
+  const earlier = (await scheduleVersions(tx, userId, [practiceId])).get(practiceId) ?? [];
+  if (weekdaysOn(earlier, today)?.join() === weekdays.join()) return;
+  await tx.insert(practiceSchedules).values({
+    id: randomUUID(),
+    userId,
+    practiceId,
+    weekdays: [...weekdays],
+    validFrom: today,
+    createdAt: now,
   });
 }

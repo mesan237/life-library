@@ -16,6 +16,7 @@ import {
   NCBI_API_KEY,
   OPENALEX_API_KEY,
   RESEND_API_KEY,
+  TEST_CLOCK,
 } from "$app/env/private";
 import { redirect } from "@sveltejs/kit";
 import { sveltekitCookies } from "better-auth/svelte-kit";
@@ -36,6 +37,11 @@ type App = {
   db: Database;
   auth: Auth;
   clock: Clock;
+  /**
+   * The clock for one user's Practices: `clock`, moved forward when an
+   * end-to-end test asked for it (TEST_CLOCK=1 only).
+   */
+  clockFor: (userId: string) => Clock;
   queue: ProcessingQueue;
   limits: AiLimits;
   /** Resend when RESEND_API_KEY and MAIL_FROM are set; otherwise emails are only logged. */
@@ -47,6 +53,24 @@ type App = {
 };
 
 let app: Promise<App> | undefined;
+
+/** Whether /api/test/clock is available: only for the end-to-end tests. */
+export const testClockEnabled = TEST_CLOCK === "1";
+
+/** Days each user's clock is moved forward by, set through /api/test/clock. */
+const shiftedDays = new Map<string, number>();
+
+/** Moves one user's clock forward by `days` from now (end-to-end tests only). */
+export function shiftClock(userId: string, days: number): void {
+  if (!testClockEnabled) throw new Error("TEST_CLOCK is not set");
+  shiftedDays.set(userId, days);
+}
+
+function shiftedClock(clock: Clock, userId: string): Clock {
+  const days = testClockEnabled ? shiftedDays.get(userId) : undefined;
+  if (!days) return clock;
+  return { now: () => new Date(clock.now().getTime() + days * 86_400_000) };
+}
 
 /**
  * With real Postgres, the web process only sends jobs; the worker process runs
@@ -144,7 +168,17 @@ export function getApp(): Promise<App> {
         await createExtractionRun(tx, created, clock.now());
       },
     };
-    return { db, auth, clock, queue, limits, library, mailer, googleEnabled: google !== undefined };
+    return {
+      db,
+      auth,
+      clock,
+      clockFor: (userId: string) => shiftedClock(clock, userId),
+      queue,
+      limits,
+      library,
+      mailer,
+      googleEnabled: google !== undefined,
+    };
   })().catch(async (error: unknown) => {
     // Forget a failed start (say, the database was still waking up) so the next
     // request tries again, instead of every request failing until a restart.

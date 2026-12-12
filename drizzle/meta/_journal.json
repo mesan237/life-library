@@ -134,6 +134,13 @@
       "when": 1797064292050,
       "tag": "0018_completions",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797065366338,
+      "tag": "0019_adjusted_experiment_wait",
+      "breakpoints": true
     }
   ]
 }

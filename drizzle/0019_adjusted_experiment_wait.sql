@@ -1,0 +1,1 @@
+ALTER TABLE "experiments" ADD COLUMN "waiting_for_risk_check" boolean DEFAULT false NOT NULL;

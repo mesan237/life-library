@@ -15,7 +15,8 @@ import type { Actions, PageServerLoad } from "./$types";
 /** Adoption (UX spec §7.5): the warnings in order, then the length and the button. */
 export const load: PageServerLoad = async ({ locals, params }) => {
   const user = requireUser(locals);
-  const { db, clock } = await getApp();
+  const { db, clockFor } = await getApp();
+  const clock = clockFor(user.id);
   const practice = await getPractice({ db }, user.id, params.id);
   if (!practice) error(404, "Practice not found");
   if (practice.state !== "queued") redirect(303, `/practices/${practice.id}`);
@@ -51,7 +52,8 @@ export const actions: Actions = {
     const user = requireUser(locals);
     const form = await request.formData();
     const days = formText(form, "experimentDays");
-    const { db, clock } = await getApp();
+    const { db, clockFor } = await getApp();
+    const clock = clockFor(user.id);
     const result = await adoptPractice({ db, clock }, user.id, params.id, {
       experimentDays: days === "" ? undefined : Number(days),
       acknowledgedElevated: formText(form, "acknowledgedElevated") === "on",

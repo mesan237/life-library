@@ -63,7 +63,9 @@
         {#each today.reviewsDue as review (review.practiceId)}
           <li>
             Your Experiment with “{review.title}” has ended.
-            <a href={resolve("/(app)/practices/[id]", { id: review.practiceId })}>Review it</a>
+            <a href={resolve("/(app)/practices/[id]/review", { id: review.practiceId })}>
+              Review it
+            </a>
           </li>
         {/each}
       </ul>

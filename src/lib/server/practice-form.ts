@@ -6,6 +6,7 @@ import {
   type CompletionFailure,
   type PracticeFailure,
   type PracticeInput,
+  type ReviewFailure,
 } from "./practice/index.ts";
 
 export const PRACTICE_MESSAGES: Record<PracticeFailure | "discovery_not_found", string> = {
@@ -41,5 +42,18 @@ export const COMPLETION_MESSAGES: Record<
   outside_window: "You can mark today and the two days before only.",
   before_start: "This Habit wasn't adopted yet on that day.",
   not_scheduled: "This Habit wasn't scheduled on that day.",
+  waiting_for_risk_check:
+    "We're checking the new title's risk. You can mark this Habit once that's done.",
   schedule_empty: "Choose at least one day for this Habit.",
+};
+
+/** Why an Experiment review was refused (UX spec §7.6). */
+export const REVIEW_MESSAGES: Record<Exclude<ReviewFailure, "not_found">, string> = {
+  not_in_experiment: "This Habit has no Experiment to review.",
+  outcome_invalid: "Choose Keep it, Adjust and try again, or Drop it.",
+  note_too_long: "Keep the note under 1,000 characters.",
+  invalid_length: "Choose a length from 7 to 60 days.",
+  title_empty: PRACTICE_MESSAGES.title_empty,
+  title_too_long: PRACTICE_MESSAGES.title_too_long,
+  schedule_empty: PRACTICE_MESSAGES.schedule_empty,
 };

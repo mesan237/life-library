@@ -69,4 +69,9 @@ export const variables = defineEnvVars({
       "The operator's monthly cap on all AI spending in USD, kept below the provider's own hard limit (P6). Default 8",
     schema: z.string().optional(),
   },
+  TEST_CLOCK: {
+    description:
+      'End-to-end tests only: "1" lets POST /api/test/clock move the signed-in user\'s clock forward for Practices. Never set it in production',
+    schema: z.enum(["1"]).optional(),
+  },
 });

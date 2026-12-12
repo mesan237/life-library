@@ -1,14 +1,15 @@
 // Practice module: the wording risk check and a Practice's Risk level and
 // evidence warning (M2 ticket 02; P27, P41, P42, P48; AI spec §3.9).
 // Re-exported from ./index; other modules use it only through there.
-import { and, eq, inArray, lt, lte, sql } from "drizzle-orm";
-import { getSettings } from "../account";
+import { and, eq, inArray, isNull, lt, lte, sql } from "drizzle-orm";
+import { getPracticeSettings, getSettings } from "../account";
 import { assessPracticeRisk, runTask, type GatewayDependencies, type RiskLevel } from "../ai";
 import type { Clock } from "../clock";
 import type { Database } from "../db";
-import { practices } from "../db/schema";
+import { experiments, practices } from "../db/schema";
 import { latestVerdicts } from "../evaluation";
 import { claimRisksOf } from "../library";
+import { addDays, daysBetween, localDate } from "../local-date";
 import { log } from "../log";
 import {
   afterFailure,
@@ -105,6 +106,7 @@ export async function runRiskCheck(
       .where(stillCurrent)
       .returning({ id: practices.id });
     log.info("practice.risk_check_completed", { practiceId, saved: saved.length > 0 });
+    if (saved.length > 0) await startWaitingExperiment(db, clock, practiceId);
     return null;
   }
 
@@ -127,7 +129,79 @@ export async function runRiskCheck(
     retries: claimed.retries,
   });
   if (updated.length === 0) return null; // Superseded by newer wording, which has its own job.
+  // Failed or skipped: the check has ended without a level, which doesn't block.
+  if (next.set.status !== "pending") await startWaitingExperiment(db, clock, practiceId);
   return next.retryInSeconds === null ? null : { retryInSeconds: next.retryInSeconds };
+}
+
+/**
+ * After the risk check of a Habit adjusted with a new title has ended: starts
+ * its waiting Experiment on the user's local today, with the length chosen; or,
+ * when the Practice is now High, removes it and makes the Habit inactive, since
+ * a High Practice can't be in an Experiment (P40; M2 spec, "Experiments").
+ */
+export async function startWaitingExperiment(
+  db: Database,
+  clock: Clock,
+  practiceId: string
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [practice] = await tx
+      .select({
+        userId: practices.userId,
+        discoveryId: practices.discoveryId,
+        riskCheckStatus: practices.riskCheckStatus,
+        riskCheckLevel: practices.riskCheckLevel,
+      })
+      .from(practices)
+      .where(eq(practices.id, practiceId))
+      .for("update");
+    if (!practice) return;
+    const [waiting] = await tx
+      .select({
+        id: experiments.id,
+        startDate: experiments.startDate,
+        endDate: experiments.endDate,
+      })
+      .from(experiments)
+      .where(
+        and(
+          eq(experiments.practiceId, practiceId),
+          isNull(experiments.reviewedAt),
+          eq(experiments.waitingForRiskCheck, true)
+        )
+      )
+      .for("update");
+    if (!waiting) return;
+    const risk = (
+      await risksOf({ db: tx }, practice.userId, [
+        {
+          id: practiceId,
+          discoveryId: practice.discoveryId,
+          riskCheck: { status: practice.riskCheckStatus, reason: null },
+          riskCheckLevel: practice.riskCheckLevel,
+        },
+      ])
+    ).get(practiceId);
+    const now = clock.now();
+    if (risk?.level === "high") {
+      await tx.delete(experiments).where(eq(experiments.id, waiting.id));
+      await tx
+        .update(practices)
+        .set({ state: "inactive", updatedAt: now })
+        .where(eq(practices.id, practiceId));
+      log.info("practice.adjusted_experiment_blocked", { practiceId });
+      return;
+    }
+    const settings = await getPracticeSettings(tx, practice.userId);
+    const startDate = localDate(now, settings?.timeZone ?? null);
+    const length = daysBetween(waiting.startDate, waiting.endDate) + 1;
+    await tx
+      .update(experiments)
+      .set({ startDate, endDate: addDays(startDate, length - 1), waitingForRiskCheck: false })
+      .where(eq(experiments.id, waiting.id));
+    log.info("practice.adjusted_experiment_started", { practiceId });
+  });
 }
 
 /** Puts one of the user's failed or skipped risk checks back to pending and queues it. */

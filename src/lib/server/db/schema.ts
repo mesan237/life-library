@@ -742,6 +742,12 @@ export const experiments = pgTable(
     outcome: text({ enum: EXPERIMENT_OUTCOMES }),
     reviewNote: text(),
     reviewedAt: timestamp({ withTimezone: true }),
+    /**
+     * Set when it replaces an Experiment adjusted with a new title: it starts
+     * (its dates are set again) once the new wording's risk check has ended
+     * and the Practice isn't High (M2 spec, "Experiments").
+     */
+    waitingForRiskCheck: boolean().notNull().default(false),
     createdAt: timestamp({ withTimezone: true }).notNull(),
   },
   (table) => [
