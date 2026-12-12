@@ -642,6 +642,16 @@ export const practices = pgTable(
     /** The user's own reason, in their words. */
     why: text(),
     state: text({ enum: PRACTICE_STATES }).notNull().default("queued"),
+    // The wording risk check (M2 ticket 02, AI spec §3.9), run like a processing step.
+    riskCheckStatus: text({ enum: STEP_STATUSES }).notNull().default("pending"),
+    /** Why the check failed or was skipped, or why its last attempt failed (AI spec §4). */
+    riskCheckReason: text(),
+    /** Set once the check completes for the current title and why. */
+    riskCheckLevel: text({ enum: RISK_LEVELS }),
+    riskCheckRetries: integer().notNull().default(0),
+    riskCheckNextAttemptAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    riskCheckPromptVersion: text(),
+    riskCheckUpdatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     createdAt: timestamp({ withTimezone: true }).notNull(),
     updatedAt: timestamp({ withTimezone: true }).notNull(),
   },
@@ -653,6 +663,15 @@ export const practices = pgTable(
     }).onDelete("set null"),
     index().on(table.userId, table.state, table.createdAt),
     index().on(table.discoveryId),
+    index().on(table.riskCheckStatus, table.riskCheckNextAttemptAt),
+    check(
+      "practices_risk_check_status_check",
+      sql`${table.riskCheckStatus} in ('pending', 'running', 'completed', 'failed', 'skipped')`
+    ),
+    check(
+      "practices_risk_check_level_check",
+      sql`${table.riskCheckLevel} is null or ${table.riskCheckLevel} in ('low', 'elevated', 'high')`
+    ),
     check("practices_kind_check", sql`${table.kind} in ('habit', 'action')`),
     check(
       "practices_state_check",

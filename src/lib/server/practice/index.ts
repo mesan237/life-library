@@ -1,15 +1,25 @@
-// Practice module (M2): Practices now; Experiments, Completions, Routines,
-// suggestions and the wording risk check in later tickets.
+// Practice module (M2): Practices and their wording risk check now; Experiments,
+// Completions, Routines and suggestions in later tickets.
 // Every operation takes the acting user's id and only ever touches that user's rows.
 // It reads other modules' data only through their public operations (ARCHITECTURE, principle 1).
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import type { RiskLevel } from "../ai";
 import type { Clock } from "../clock";
 import type { Database } from "../db";
 import { PRACTICE_KINDS, type PRACTICE_STATES, practiceSchedules, practices } from "../db/schema";
 import { ownsDiscovery } from "../library";
+import type { WorkReason } from "../processing/lifecycle";
+import { freshRiskCheck, type RiskCheck, type RiskCheckQueue } from "./risk";
 
-export type PracticeDependencies = { db: Database; clock: Clock };
+export * from "./risk";
+
+export type PracticeDependencies = {
+  db: Database;
+  clock: Clock;
+  /** Where the wording risk check is queued; when absent, the sweep picks it up. */
+  queue?: RiskCheckQueue | undefined;
+};
 
 export type PracticeKind = (typeof PRACTICE_KINDS)[number];
 export type PracticeState = (typeof PRACTICE_STATES)[number];
@@ -42,6 +52,10 @@ export type Practice = {
   discoveryDeleted: boolean;
   /** A Habit's schedule as it currently stands, sorted; null for an Action. */
   weekdays: number[] | null;
+  /** The wording risk check's progress (AI spec §3.9). */
+  riskCheck: RiskCheck;
+  /** Its result, once completed for the current wording; read through `risksOf`. */
+  riskCheckLevel: RiskLevel | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -99,7 +113,7 @@ export type CreatePracticeInput = PracticeInput & {
 
 /** Creates a Practice in the Adoption Queue (P26). Nothing is adopted automatically. */
 export async function createPractice(
-  { db, clock }: PracticeDependencies,
+  { db, clock, queue }: PracticeDependencies,
   userId: string,
   input: CreatePracticeInput
 ): Promise<
@@ -123,6 +137,7 @@ export async function createPractice(
       title,
       why,
       state: "queued",
+      ...freshRiskCheck(now),
       createdAt: now,
       updatedAt: now,
     });
@@ -136,15 +151,17 @@ export async function createPractice(
         createdAt: now,
       });
   });
+  await queue?.send(id, { kind: "risk_check" });
   return { ok: true, practiceId: id };
 }
 
 /**
  * Changes a Practice while it waits in the Adoption Queue: its kind, title, why
- * and schedule. Once adopted, its title is fixed (P46).
+ * and schedule. Once adopted, its title is fixed (P46). A change to the wording
+ * the risk check reads (title, why or kind) runs the check again.
  */
 export async function editPractice(
-  { db, clock }: PracticeDependencies,
+  { db, clock, queue }: PracticeDependencies,
   userId: string,
   practiceId: string,
   input: PracticeInput
@@ -153,10 +170,10 @@ export async function editPractice(
   if (!checked.ok) return checked;
   const { kind, title, why, weekdays } = checked.practice;
   const now = clock.now();
-  return db.transaction(async (tx) => {
-    const updated = await tx
-      .update(practices)
-      .set({ kind, title, why, updatedAt: now })
+  const result = await db.transaction(async (tx) => {
+    const [current] = await tx
+      .select({ kind: practices.kind, title: practices.title, why: practices.why })
+      .from(practices)
       .where(
         and(
           eq(practices.userId, userId),
@@ -164,7 +181,17 @@ export async function editPractice(
           eq(practices.state, "queued")
         )
       )
-      .returning({ id: practices.id });
+      .for("update");
+    const rewritten =
+      current !== undefined &&
+      (current.kind !== kind || current.title !== title || current.why !== why);
+    const updated = current
+      ? await tx
+          .update(practices)
+          .set({ kind, title, why, updatedAt: now, ...(rewritten ? freshRiskCheck(now) : {}) })
+          .where(and(eq(practices.userId, userId), eq(practices.id, practiceId)))
+          .returning({ id: practices.id })
+      : [];
     if (updated.length === 0) {
       const exists = await tx.$count(
         practices,
@@ -190,8 +217,11 @@ export async function editPractice(
         validFrom: today(clock),
         createdAt: now,
       });
-    return { ok: true as const };
+    return { ok: true as const, rewritten };
   });
+  if (!result.ok) return result;
+  if (result.rewritten) await queue?.send(practiceId, { kind: "risk_check" });
+  return { ok: true };
 }
 
 /** Deletes a Practice with everything recorded for it. Returns false if it is not the user's. */
@@ -215,6 +245,9 @@ const practiceColumns = {
   state: practices.state,
   discoveryId: practices.discoveryId,
   madeFromDiscovery: practices.madeFromDiscovery,
+  riskCheckStatus: practices.riskCheckStatus,
+  riskCheckReason: practices.riskCheckReason,
+  riskCheckLevel: practices.riskCheckLevel,
   createdAt: practices.createdAt,
   updatedAt: practices.updatedAt,
 };
@@ -242,15 +275,31 @@ async function currentSchedules(
 async function withSchedules(
   db: Database,
   userId: string,
-  rows: Array<Omit<Practice, "weekdays" | "discoveryDeleted"> & { madeFromDiscovery: boolean }>
+  rows: Array<
+    Omit<Practice, "weekdays" | "discoveryDeleted" | "riskCheck"> & {
+      madeFromDiscovery: boolean;
+      riskCheckStatus: RiskCheck["status"];
+      riskCheckReason: string | null;
+    }
+  >
 ): Promise<Practice[]> {
   const schedules = await currentSchedules(
     db,
     userId,
     rows.filter((row) => row.kind === "habit").map((row) => row.id)
   );
-  return rows.map(({ madeFromDiscovery, ...row }) => ({
+  return rows.map(({ madeFromDiscovery, riskCheckStatus, riskCheckReason, ...row }) => ({
     ...row,
+    riskCheck: {
+      status: riskCheckStatus,
+      // A reason is shown for a check that ended without a result, or one paused by the global cap.
+      reason:
+        riskCheckStatus === "failed" ||
+        riskCheckStatus === "skipped" ||
+        (riskCheckStatus === "pending" && riskCheckReason === "global_cap_reached")
+          ? (riskCheckReason as WorkReason | null)
+          : null,
+    },
     discoveryDeleted: madeFromDiscovery && row.discoveryId === null,
     weekdays: schedules.get(row.id) ?? null,
   }));

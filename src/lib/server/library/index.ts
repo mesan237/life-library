@@ -2,7 +2,7 @@
 // (later) search. It owns everything the user entered.
 // Every operation takes the acting user's id and only ever touches that user's rows.
 import { randomUUID } from "node:crypto";
-import { and, asc, count, desc, eq, lt, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
 import * as z from "zod";
 import type { Clock } from "../clock";
 import type { Database } from "../db";
@@ -627,4 +627,22 @@ export async function ownsDiscovery(
       and(eq(discoveries.userId, userId), eq(discoveries.id, discoveryId))
     )) > 0
   );
+}
+
+/** The Claims of several of the user's Discoveries (id and Risk level), by Discovery id. */
+export async function claimRisksOf(
+  { db }: Pick<LibraryDependencies, "db">,
+  userId: string,
+  discoveryIds: string[]
+): Promise<Map<string, Array<{ id: string; riskLevel: RiskLevel }>>> {
+  const byDiscovery = new Map<string, Array<{ id: string; riskLevel: RiskLevel }>>();
+  if (discoveryIds.length === 0) return byDiscovery;
+  const rows = await db
+    .select({ id: claims.id, discoveryId: claims.discoveryId, riskLevel: claims.riskLevel })
+    .from(claims)
+    .where(and(eq(claims.userId, userId), inArray(claims.discoveryId, discoveryIds)))
+    .orderBy(asc(claims.discoveryId), asc(claims.position));
+  for (const { discoveryId, ...claim } of rows)
+    byDiscovery.set(discoveryId, [...(byDiscovery.get(discoveryId) ?? []), claim]);
+  return byDiscovery;
 }

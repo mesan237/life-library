@@ -11,6 +11,14 @@ export const PRACTICE_STATE_LABELS = {
   done: "Done",
 } as const;
 
+/** Shown when the wording risk check didn't run or didn't finish (UX spec §7.4). */
+export const RISK_UNCHECKED_MESSAGE =
+  "We couldn't check this Practice's risk, so adopting it asks you to confirm first.";
+
+/** The evidence warning (UX spec §7.8, P42). */
+export const NOT_SUPPORTED_MESSAGE =
+  "The research found no effect for this, or the opposite. You can still try it as an Experiment.";
+
 /** ISO weekdays, 1 Monday … 7 Sunday. */
 export const WEEKDAYS = [
   { day: 1, short: "Mon", long: "Monday" },

@@ -21,8 +21,8 @@ export const actions: Actions = {
     const form = await request.formData();
     const input = readPracticeForm(form);
     const discoveryId = formText(form, "discoveryId") || null;
-    const { db, clock } = await getApp();
-    const result = await createPractice({ db, clock }, user.id, { ...input, discoveryId });
+    const { db, clock, queue } = await getApp();
+    const result = await createPractice({ db, clock, queue }, user.id, { ...input, discoveryId });
     if (!result.ok) return fail(400, { message: PRACTICE_MESSAGES[result.reason], ...input });
     redirect(303, `/practices/${result.practiceId}`);
   },
