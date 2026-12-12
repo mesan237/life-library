@@ -12,6 +12,7 @@ import {
   foreignKey,
   index,
   integer,
+  jsonb,
   numeric,
   pgTable,
   primaryKey,
@@ -863,5 +864,55 @@ export const pushSubscriptions = pgTable(
   (table) => [
     index().on(table.userId),
     check("push_subscriptions_endpoint_check", sql`length(${table.endpoint}) between 1 and 2000`),
+  ]
+);
+
+/** One AI suggestion, as stored: weekdays are ISO (1 Monday … 7 Sunday), null for an Action. */
+export type StoredSuggestion = {
+  title: string;
+  kind: "habit" | "action";
+  weekdays: number[] | null;
+  why: string;
+  claimIds: string[];
+};
+
+/**
+ * The latest Practice suggestions for one Discovery (AI spec §3.8), run like a
+ * processing step. Asking again replaces the set.
+ */
+export const practiceSuggestionSets = pgTable(
+  "practice_suggestion_sets",
+  {
+    id: text().primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    discoveryId: text().notNull().unique(),
+    status: text({ enum: STEP_STATUSES }).notNull().default("pending"),
+    /** Why it failed or was skipped, or why its last attempt failed (AI spec §4). */
+    reason: text(),
+    retries: integer().notNull().default(0),
+    nextAttemptAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    promptVersion: text(),
+    /** Up to 3, once completed; an empty list when there was nothing to act on. */
+    suggestions: jsonb().$type<StoredSuggestion[]>(),
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+    updatedAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.discoveryId, table.userId],
+      foreignColumns: [discoveries.id, discoveries.userId],
+    }).onDelete("cascade"),
+    index().on(table.userId),
+    index().on(table.status, table.nextAttemptAt),
+    check(
+      "practice_suggestion_sets_status_check",
+      sql`${table.status} in ('pending', 'running', 'completed', 'failed', 'skipped')`
+    ),
+    check(
+      "practice_suggestion_sets_count_check",
+      sql`${table.suggestions} is null or jsonb_array_length(${table.suggestions}) <= 3`
+    ),
   ]
 );

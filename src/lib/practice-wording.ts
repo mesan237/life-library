@@ -47,3 +47,10 @@ export function scheduleText(weekdays: readonly number[]): string {
     .map(({ short }) => short)
     .join(", ");
 }
+
+/** Practice suggestions (UX spec §7.8, §7.9). */
+export const SUGGESTIONS_AI_OFF = "Suggestions need AI, which is turned off.";
+export const SUGGESTIONS_QUOTA =
+  "You've used this month's AI budget. Suggestions are available again on";
+export const NO_SUGGESTIONS =
+  "No Practices to suggest: this Discovery doesn't contain something to act on.";

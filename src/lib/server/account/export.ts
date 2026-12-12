@@ -23,6 +23,7 @@ import {
   notes,
   practices,
   practiceSchedules,
+  practiceSuggestionSets,
   processingSteps,
   pushSubscriptions,
   routines,
@@ -80,6 +81,7 @@ export async function exportUserData(db: Database, userId: string, now: Date) {
     completionRows,
     routineRows,
     subscriptionRows,
+    suggestionRows,
   ] = await Promise.all([
     db
       .select({
@@ -324,6 +326,18 @@ export async function exportUserData(db: Database, userId: string, now: Date) {
       .from(pushSubscriptions)
       .where(eq(pushSubscriptions.userId, userId))
       .orderBy(asc(pushSubscriptions.createdAt)),
+    db
+      .select({
+        discoveryId: practiceSuggestionSets.discoveryId,
+        status: practiceSuggestionSets.status,
+        reason: practiceSuggestionSets.reason,
+        suggestions: practiceSuggestionSets.suggestions,
+        promptVersion: practiceSuggestionSets.promptVersion,
+        createdAt: practiceSuggestionSets.createdAt,
+      })
+      .from(practiceSuggestionSets)
+      .where(eq(practiceSuggestionSets.userId, userId))
+      .orderBy(asc(practiceSuggestionSets.createdAt)),
   ]);
 
   const schedulesByPractice = new Map<string, Array<{ weekdays: number[]; validFrom: string }>>();
@@ -384,6 +398,8 @@ export async function exportUserData(db: Database, userId: string, now: Date) {
     routines: routineRows,
     /** Devices with reminders on: each push service address (their encryption keys are left out). */
     pushSubscriptions: subscriptionRows,
+    /** The latest AI Practice suggestions per Discovery (weekdays ISO, null for an Action). */
+    practiceSuggestions: suggestionRows,
     aiUsage: {
       byMonth: usageRows.map((row) => ({ ...row, costUsd: Number(row.costUsd) })),
     },

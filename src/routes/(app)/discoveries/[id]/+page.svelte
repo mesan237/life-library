@@ -5,7 +5,14 @@
   import VerdictBadge from "#lib/components/VerdictBadge.svelte";
   import { VERDICT_MEANINGS } from "#lib/verdict-wording.ts";
   import { NO_CLAIMS_MESSAGE } from "#lib/risk-wording.ts";
-  import { PRACTICE_STATE_LABELS } from "#lib/practice-wording.ts";
+  import {
+    NO_SUGGESTIONS,
+    PRACTICE_KIND_LABELS,
+    PRACTICE_STATE_LABELS,
+    scheduleText,
+    SUGGESTIONS_AI_OFF,
+    SUGGESTIONS_QUOTA,
+  } from "#lib/practice-wording.ts";
   import { reasonMessage, STATUS_LABELS, STEP_LABELS } from "#lib/processing-wording.ts";
   import { invalidate } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -21,12 +28,19 @@
   let summaryStep = $derived(stepsByKind["summary"]);
   let claimsStep = $derived(stepsByKind["claims"]);
   // Something will change soon: a step is running, or waiting for a job (not paused by the global cap).
+  let suggestions = $derived(data.suggestions);
+  let suggesting = $derived(
+    suggestions?.status === "running" ||
+      (suggestions?.status === "pending" && suggestions.reason === null)
+  );
   let active = $derived(
-    processing?.steps.some(
-      (step) =>
-        step.status === "running" ||
-        (step.status === "pending" && step.reason !== "global_cap_reached")
-    ) ?? false
+    suggesting ||
+      (processing?.steps.some(
+        (step) =>
+          step.status === "running" ||
+          (step.status === "pending" && step.reason !== "global_cap_reached")
+      ) ??
+        false)
   );
 
   // While something is waiting or running, refresh the status every 5 s without a full reload.
@@ -151,6 +165,58 @@
   {:else}
     <p class="hint">Turn what you learned into something you do.</p>
   {/if}
+
+  <div class="suggestions">
+    {#if suggesting}
+      <p class="hint" aria-live="polite">Suggesting…</p>
+    {:else if suggestions?.status === "completed" && suggestions.suggestions.length === 0}
+      <p class="hint">{NO_SUGGESTIONS}</p>
+    {:else if suggestions?.status === "completed"}
+      <div class="panel ai">
+        <p class="ai-label"><span class="ai-badge" aria-hidden="true">✦</span> AI suggestions</p>
+        <ul class="suggestion-list">
+          {#each suggestions.suggestions as suggestion, index (index)}
+            <li>
+              <p class="suggestion-title">{suggestion.title}</p>
+              <p class="hint">
+                {PRACTICE_KIND_LABELS[suggestion.kind]}{suggestion.weekdays
+                  ? ` · ${scheduleText(suggestion.weekdays)}`
+                  : ""}
+              </p>
+              <p>{suggestion.why}</p>
+              <a
+                href={resolve(
+                  `/(app)/practices/new?discovery=${discovery.id}&suggestion=${String(index)}`
+                )}
+              >
+                Add to my queue
+              </a>
+            </li>
+          {/each}
+        </ul>
+      </div>
+    {:else if suggestions}
+      <p class="hint">{reasonMessage(suggestions.reason)}</p>
+    {/if}
+
+    {#if data.suggestBlocked === "ai_off"}
+      <p class="hint">
+        {SUGGESTIONS_AI_OFF} <a href={resolve("/(app)/settings")}>Turn on in Settings</a>
+      </p>
+    {:else if data.suggestBlocked === "quota_reached"}
+      <p class="hint">
+        {SUGGESTIONS_QUOTA}
+        <LocalDate date={data.quotaResetsOn} utc options={{ day: "numeric", month: "long" }} />.
+      </p>
+    {:else if !suggesting}
+      <form method="POST" action="?/suggest">
+        <button class="secondary" type="submit">
+          {suggestions ? "Suggest again" : "Suggest Practices"}
+        </button>
+      </form>
+    {/if}
+  </div>
+
   <p class="practice-actions">
     <a href={resolve(`/(app)/practices/new?discovery=${discovery.id}`)}>Make this a Practice</a>
     <a href={resolve("/(app)/practices")}>All Practices</a>
@@ -561,5 +627,25 @@
     border-radius: 8px;
     padding: 0.5rem 1rem;
     font-weight: 600;
+  }
+  .suggestion-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+  .suggestion-list li + li {
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border);
+  }
+  .suggestion-title {
+    font-weight: 600;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .suggestion-list a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
 </style>

@@ -7,6 +7,7 @@ import {
   aiUsage,
   evaluations,
   evidence,
+  practiceSuggestionSets,
   pushSubscriptions,
   sessions,
 } from "../db/schema";
@@ -116,6 +117,23 @@ export async function seedLibrary(
     providerId: "credential",
     password: `${marker}-PASSWORD-HASH`,
     accessToken: `${marker}-ACCESS-TOKEN`,
+  });
+  await db.insert(practiceSuggestionSets).values({
+    id: randomUUID(),
+    userId,
+    discoveryId,
+    status: "completed",
+    suggestions: [
+      {
+        title: `${marker} Walk outside`,
+        kind: "habit",
+        weekdays: [1, 2, 3, 4, 5, 6, 7],
+        why: `${marker} why`,
+        claimIds: [],
+      },
+    ],
+    createdAt: clock.now(),
+    updatedAt: clock.now(),
   });
   await db.insert(pushSubscriptions).values({
     id: randomUUID(),

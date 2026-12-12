@@ -1,18 +1,29 @@
 import { getApp, requireUser } from "#lib/server/app.ts";
 import { getDiscovery } from "#lib/server/library/index.ts";
 import { PRACTICE_MESSAGES, readPracticeForm } from "#lib/server/practice-form.ts";
-import { createPractice } from "#lib/server/practice/index.ts";
+import { createPractice, suggestionOf } from "#lib/server/practice/index.ts";
 import { formText } from "#lib/server/forms.ts";
 import { fail, redirect } from "@sveltejs/kit";
 import type { Actions, PageServerLoad } from "./$types";
 
-/** "Make this a Practice" links here with ?discovery=<id> (UX spec §7.9). */
+/**
+ * "Make this a Practice" links here with ?discovery=<id>, and "Add to my queue"
+ * on a suggestion with &suggestion=<index>, which pre-fills the form (UX spec §7.9).
+ */
 export const load: PageServerLoad = async ({ locals, url }) => {
   const user = requireUser(locals);
   const { db } = await getApp();
   const discoveryId = url.searchParams.get("discovery");
   const discovery = discoveryId ? await getDiscovery({ db }, user.id, discoveryId) : null;
-  return { discovery: discovery ? { id: discovery.id, text: discovery.text } : null };
+  const index = Number(url.searchParams.get("suggestion") ?? "");
+  const suggestion =
+    discovery && Number.isInteger(index) && url.searchParams.has("suggestion")
+      ? await suggestionOf({ db }, user.id, discovery.id, index)
+      : null;
+  return {
+    discovery: discovery ? { id: discovery.id, text: discovery.text } : null,
+    suggestion,
+  };
 };
 
 export const actions: Actions = {

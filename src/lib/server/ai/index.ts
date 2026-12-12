@@ -58,6 +58,13 @@ export {
   type RiskLevel,
 } from "./tasks/extract-claims";
 export { assessPracticeRisk, type AssessPracticeRiskInput } from "./tasks/assess-practice-risk";
+export {
+  hasDose,
+  suggestPractices,
+  type SuggestClaim,
+  type Suggestion,
+  type SuggestPracticesInput,
+} from "./tasks/suggest-practices";
 export { contentBlock, type Language, type TaskDefinition, type UserContext } from "./task";
 
 /** Reason codes the gateway returns (AI spec §4). */

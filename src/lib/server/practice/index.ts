@@ -27,6 +27,7 @@ export * from "./completion";
 export * from "./today";
 export * from "./review";
 export * from "./routine";
+export * from "./suggestions";
 export { weekdaysOn, type ScheduleVersion } from "./schedule";
 
 export type PracticeDependencies = {
