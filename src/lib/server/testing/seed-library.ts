@@ -11,7 +11,7 @@ import {
   saveClaims,
   type LibraryDependencies,
 } from "../library";
-import { adoptPractice, createPractice } from "../practice";
+import { adoptPractice, createPractice, setHabitDone } from "../practice";
 import type { FakeClock } from "./fake-clock";
 
 export async function seedLibrary(
@@ -122,6 +122,14 @@ export async function seedLibrary(
     acknowledgedElevated: true,
     acknowledgedNotSupported: true,
   });
-  if (!adopted.ok) throw new Error(adopted.reason);
+  if (!adopted.ok || !adopted.experiment) throw new Error("not adopted");
+  const marked = await setHabitDone(
+    { db, clock },
+    userId,
+    practice.practiceId,
+    adopted.experiment.startDate,
+    true
+  );
+  if (!marked.ok) throw new Error(marked.reason);
   return { discoveryId, sourceId: url.sourceId, practiceId: practice.practiceId };
 }

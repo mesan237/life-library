@@ -127,6 +127,13 @@
       "when": 1797058151193,
       "tag": "0017_adoption",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797064292050,
+      "tag": "0018_completions",
+      "breakpoints": true
     }
   ]
 }

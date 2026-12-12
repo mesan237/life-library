@@ -1,5 +1,5 @@
-// Practice module (M2): Practices and their wording risk check now; Experiments,
-// Completions, Routines and suggestions in later tickets.
+// Practice module (M2): Practices, their wording risk check, Adoption, Experiments,
+// Completions and Today; Routines and suggestions in later tickets.
 // Every operation takes the acting user's id and only ever touches that user's rows.
 // It reads other modules' data only through their public operations (ARCHITECTURE, principle 1).
 import { randomUUID } from "node:crypto";
@@ -11,9 +11,13 @@ import { PRACTICE_KINDS, type PRACTICE_STATES, practiceSchedules, practices } fr
 import { ownsDiscovery } from "../library";
 import type { WorkReason } from "../processing/lifecycle";
 import { freshRiskCheck, type RiskCheck, type RiskCheckQueue } from "./risk";
+import { scheduleVersions, tidyWeekdays, weekdaysOn } from "./schedule";
 
 export * from "./risk";
 export * from "./adoption";
+export * from "./completion";
+export * from "./today";
+export { weekdaysOn, type ScheduleVersion } from "./schedule";
 
 export type PracticeDependencies = {
   db: Database;
@@ -92,9 +96,7 @@ export function checkPracticeInput(
     return { ok: false, reason: "why_too_long" };
   let weekdays: number[] | null = null;
   if (kind === "habit") {
-    weekdays = [...new Set(input.weekdays ?? [])]
-      .filter((day) => Number.isInteger(day) && day >= 1 && day <= 7)
-      .sort((a, b) => a - b);
+    weekdays = tidyWeekdays(input.weekdays ?? []);
     if (weekdays.length === 0) return { ok: false, reason: "schedule_empty" };
   }
   return { ok: true, practice: { kind, title, why, weekdays } };
@@ -384,12 +386,6 @@ export async function scheduleOn(
   practiceId: string,
   localDate: string
 ): Promise<number[] | null> {
-  const versions = await db
-    .select({ weekdays: practiceSchedules.weekdays, validFrom: practiceSchedules.validFrom })
-    .from(practiceSchedules)
-    .where(and(eq(practiceSchedules.userId, userId), eq(practiceSchedules.practiceId, practiceId)))
-    .orderBy(asc(practiceSchedules.validFrom));
-  if (versions.length === 0) return null;
-  const inForce = versions.filter((version) => version.validFrom <= localDate).at(-1);
-  return (inForce ?? versions[0])?.weekdays ?? null;
+  const versions = (await scheduleVersions(db, userId, [practiceId])).get(practiceId) ?? [];
+  return weekdaysOn(versions, localDate);
 }

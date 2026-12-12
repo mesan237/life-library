@@ -2,6 +2,7 @@
   import CalendarDate from "#lib/components/CalendarDate.svelte";
   import PracticeFields from "#lib/components/PracticeFields.svelte";
   import RiskBadge from "#lib/components/RiskBadge.svelte";
+  import WeekdayFields from "#lib/components/WeekdayFields.svelte";
   import {
     NOT_SUPPORTED_MESSAGE,
     PRACTICE_KIND_LABELS,
@@ -19,6 +20,10 @@
   let practice = $derived(data.practice);
   let here = $derived(resolve("/(app)/practices/[id]", { id: practice.id }));
   let queued = $derived(practice.state === "queued");
+  let adoptedHabit = $derived(
+    practice.state === "experimenting" || practice.state === "established"
+  );
+  let adoptedAction = $derived(practice.state === "open" || practice.state === "done");
   let risk = $derived(data.risk);
   let check = $derived(practice.riskCheck);
   // Waiting or running, and not paused by the global cap: refresh every 5 s until it finishes.
@@ -61,6 +66,9 @@
     <p class="toast" role="status">
       {practice.kind === "habit" ? "Experiment started." : "Action adopted."}
     </p>
+  {/if}
+  {#if data.scheduled}
+    <p class="toast" role="status">Schedule changed. It applies from today.</p>
   {/if}
   {#if risk?.level === "high"}
     <div class="panel high" role="note">
@@ -132,6 +140,35 @@
       <a class="button" href={resolve("/(app)/practices/[id]/adopt", { id: practice.id })}>Adopt</a>
       <a href={resolve("/(app)/practices/[id]?edit", { id: practice.id })}>Edit</a>
     </p>
+  {/if}
+
+  {#if adoptedHabit}
+    {#if data.changingSchedule || form?.scheduleForm}
+      <form method="POST" action="?/schedule" class="panel">
+        <h2>Change schedule</h2>
+        <p class="hint" id="schedule-hint">
+          The new schedule applies from today. Past days keep the schedule they had.
+        </p>
+        <WeekdayFields
+          weekdays={form?.weekdays ?? practice.weekdays ?? []}
+          describedBy="schedule-hint"
+        />
+        <p class="actions">
+          <button type="submit">Save schedule</button> <a href={here}>Cancel</a>
+        </p>
+      </form>
+    {:else}
+      <p class="actions">
+        <a href={resolve("/(app)/practices/[id]?schedule", { id: practice.id })}>Change schedule</a>
+      </p>
+    {/if}
+  {/if}
+
+  {#if adoptedAction}
+    <form method="POST" action="?/actionDone" class="actions">
+      <input type="hidden" name="done" value={practice.state === "open" ? "1" : "0"} />
+      <button type="submit">{practice.state === "open" ? "Mark done" : "Reopen"}</button>
+    </form>
   {/if}
 
   {#if data.confirmDelete}

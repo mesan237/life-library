@@ -769,3 +769,29 @@ export const experiments = pgTable(
     ),
   ]
 );
+
+/**
+ * A record that a Practice was done (GLOSSARY): a Habit on one local date, at
+ * most once per date; an Action once, when it is marked done.
+ */
+export const completions = pgTable(
+  "completions",
+  {
+    id: text().primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    practiceId: text().notNull(),
+    /** The user's local date (YYYY-MM-DD) it counts for. */
+    localDate: date({ mode: "string" }).notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (table) => [
+    unique().on(table.practiceId, table.localDate),
+    foreignKey({
+      columns: [table.practiceId, table.userId],
+      foreignColumns: [practices.id, practices.userId],
+    }).onDelete("cascade"),
+    index().on(table.userId, table.localDate),
+  ]
+);

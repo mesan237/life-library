@@ -28,10 +28,11 @@
     }
   });
 
-  // UX spec §2: bottom bar on phones, left rail from 768 px.
+  // UX spec §2: bottom bar on phones, left rail from 768 px. Five items fit 360 px.
   const items = [
     { route: "/(app)/library", path: "/library", label: "Library" },
     { route: "/(app)/capture", path: "/capture", label: "Capture", primary: true },
+    { route: "/(app)/today", path: "/today", label: "Today" },
     { route: "/(app)/search", path: "/search", label: "Search" },
     { route: "/(app)/settings", path: "/settings", label: "Settings" },
   ] as const;
@@ -69,6 +70,7 @@
     inset: auto 0 0 0;
     display: flex;
     justify-content: space-around;
+    gap: 0.25rem;
     background: var(--panel);
     border-top: 1px solid var(--border);
     padding: 0.25rem;
@@ -77,9 +79,11 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    flex: 1 1 0;
+    min-width: 0;
     min-height: 48px;
-    min-width: 64px;
-    padding: 0 0.75rem;
+    padding: 0 0.25rem;
+    font-size: 0.9375rem;
     border-radius: 8px;
     color: var(--text);
     text-decoration: none;
@@ -111,7 +115,10 @@
       padding: 1rem;
     }
     nav a {
+      flex: none;
       justify-content: flex-start;
+      padding: 0 0.75rem;
+      font-size: 1rem;
     }
     main {
       margin: 0;
