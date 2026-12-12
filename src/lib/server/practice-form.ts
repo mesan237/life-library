@@ -1,7 +1,12 @@
 // Reading the Practice form (UX spec §7.3) and wording its refusals, for the
 // "Add a Practice" and "Edit" actions.
 import { formText } from "./forms.ts";
-import { PRACTICE_LIMITS, type PracticeFailure, type PracticeInput } from "./practice/index.ts";
+import {
+  PRACTICE_LIMITS,
+  type CompletionFailure,
+  type PracticeFailure,
+  type PracticeInput,
+} from "./practice/index.ts";
 
 export const PRACTICE_MESSAGES: Record<PracticeFailure | "discovery_not_found", string> = {
   kind_invalid: "Choose Habit or Action.",
@@ -25,3 +30,16 @@ export function readPracticeForm(form: FormData) {
   } satisfies PracticeInput;
   return input;
 }
+
+/** Why a Completion or a schedule change was refused (UX spec §7.1, §7.4). */
+export const COMPLETION_MESSAGES: Record<
+  Exclude<CompletionFailure, "not_found"> | "schedule_empty",
+  string
+> = {
+  wrong_kind: "This can't be marked that way.",
+  not_adopted: "This Practice isn't adopted, so there's nothing to mark.",
+  outside_window: "You can mark today and the two days before only.",
+  before_start: "This Habit wasn't adopted yet on that day.",
+  not_scheduled: "This Habit wasn't scheduled on that day.",
+  schedule_empty: "Choose at least one day for this Habit.",
+};

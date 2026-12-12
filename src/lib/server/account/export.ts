@@ -13,6 +13,7 @@ import {
   captures,
   categories,
   claims,
+  completions,
   discoveries,
   discoveryTags,
   evaluations,
@@ -73,6 +74,7 @@ export async function exportUserData(db: Database, userId: string, now: Date) {
     practiceRows,
     scheduleRows,
     experimentRows,
+    completionRows,
   ] = await Promise.all([
     db
       .select({
@@ -288,6 +290,16 @@ export async function exportUserData(db: Database, userId: string, now: Date) {
       .from(experiments)
       .where(eq(experiments.userId, userId))
       .orderBy(asc(experiments.createdAt), asc(experiments.id)),
+    db
+      .select({
+        id: completions.id,
+        practiceId: completions.practiceId,
+        localDate: completions.localDate,
+        createdAt: completions.createdAt,
+      })
+      .from(completions)
+      .where(eq(completions.userId, userId))
+      .orderBy(asc(completions.practiceId), asc(completions.localDate)),
   ]);
 
   const schedulesByPractice = new Map<string, Array<{ weekdays: number[]; validFrom: string }>>();
@@ -340,6 +352,8 @@ export async function exportUserData(db: Database, userId: string, now: Date) {
       schedules: schedulesByPractice.get(practice.id) ?? [],
     })),
     experiments: experimentRows,
+    /** A Habit's local date it was done on, or the day an Action was marked done. */
+    completions: completionRows,
     aiUsage: {
       byMonth: usageRows.map((row) => ({ ...row, costUsd: Number(row.costUsd) })),
     },

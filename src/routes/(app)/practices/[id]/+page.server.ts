@@ -1,13 +1,20 @@
 import { getApp, requireUser } from "#lib/server/app.ts";
 import { getDiscovery } from "#lib/server/library/index.ts";
-import { PRACTICE_MESSAGES, readPracticeForm } from "#lib/server/practice-form.ts";
+import { formText } from "#lib/server/forms.ts";
 import {
+  COMPLETION_MESSAGES,
+  PRACTICE_MESSAGES,
+  readPracticeForm,
+} from "#lib/server/practice-form.ts";
+import {
+  changeSchedule,
   currentExperiment,
   deletePractice,
   editPractice,
   getPractice,
   retryRiskCheck,
   risksOf,
+  setActionDone,
 } from "#lib/server/practice/index.ts";
 import { error, fail, redirect } from "@sveltejs/kit";
 import type { Actions, PageServerLoad } from "./$types";
@@ -29,8 +36,12 @@ export const load: PageServerLoad = async ({ locals, params, url, depends }) => 
     risk,
     experiment,
     adopted: url.searchParams.has("adopted"),
+    scheduled: url.searchParams.has("scheduled"),
     discovery: discovery ? { id: discovery.id, text: discovery.text } : null,
     editing: url.searchParams.has("edit") && practice.state === "queued",
+    changingSchedule:
+      url.searchParams.has("schedule") &&
+      (practice.state === "experimenting" || practice.state === "established"),
     confirmDelete: url.searchParams.has("delete"),
   };
 };
@@ -49,6 +60,35 @@ export const actions: Actions = {
           ...input,
         });
       return fail(400, { message: PRACTICE_MESSAGES[result.reason], ...input });
+    }
+    redirect(303, `/practices/${params.id}`);
+  },
+
+  schedule: async ({ locals, params, request }) => {
+    const user = requireUser(locals);
+    const form = await request.formData();
+    const weekdays = form.getAll("weekday").map((value) => Number(value));
+    const { db, clock } = await getApp();
+    const result = await changeSchedule({ db, clock }, user.id, params.id, weekdays);
+    if (!result.ok) {
+      if (result.reason === "not_found") error(404, "Practice not found");
+      return fail(result.reason === "schedule_empty" ? 400 : 409, {
+        message: COMPLETION_MESSAGES[result.reason],
+        scheduleForm: true,
+        weekdays,
+      });
+    }
+    redirect(303, `/practices/${params.id}?scheduled`);
+  },
+
+  actionDone: async ({ locals, params, request }) => {
+    const user = requireUser(locals);
+    const done = formText(await request.formData(), "done") === "1";
+    const { db, clock } = await getApp();
+    const result = await setActionDone({ db, clock }, user.id, params.id, done);
+    if (!result.ok) {
+      if (result.reason === "not_found") error(404, "Practice not found");
+      return fail(409, { message: COMPLETION_MESSAGES[result.reason] });
     }
     redirect(303, `/practices/${params.id}`);
   },
