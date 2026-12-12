@@ -17,6 +17,9 @@ import {
   OPENALEX_API_KEY,
   RESEND_API_KEY,
   TEST_CLOCK,
+  VAPID_PRIVATE_KEY,
+  VAPID_PUBLIC_KEY,
+  VAPID_SUBJECT,
 } from "$app/env/private";
 import { redirect } from "@sveltejs/kit";
 import { sveltekitCookies } from "better-auth/svelte-kit";
@@ -30,6 +33,7 @@ import { createHttpFetcher } from "./fetcher";
 import type { LibraryDependencies } from "./library";
 import { log } from "./log";
 import { createResendMailer, logOnlyMailer, type Mailer } from "./mailer";
+import { createWebPushSender, parsePushConfig } from "./notifications";
 import { createExtractionRun, createSteps, type ProcessingQueue } from "./processing";
 import { bossQueue, createProcessingQueues, registerProcessingWorker } from "./processing/queue";
 
@@ -48,11 +52,19 @@ type App = {
   mailer: Mailer;
   /** Whether "Continue with Google" is offered (GOOGLE_CLIENT_ID and _SECRET set). */
   googleEnabled: boolean;
+  /** The VAPID public key browsers subscribe with; null when reminders aren't set up. */
+  vapidPublicKey: string | null;
   /** Library dependencies wired so each new Discovery gets its processing steps. */
   library: LibraryDependencies;
 };
 
 let app: Promise<App> | undefined;
+
+const pushConfig = parsePushConfig({
+  publicKey: VAPID_PUBLIC_KEY,
+  privateKey: VAPID_PRIVATE_KEY,
+  subject: VAPID_SUBJECT,
+});
 
 /** Whether /api/test/clock is available: only for the end-to-end tests. */
 export const testClockEnabled = TEST_CLOCK === "1";
@@ -123,6 +135,7 @@ async function startQueue(
       limits,
       search,
       fetcher,
+      push: pushConfig ? createWebPushSender(pushConfig) : undefined,
     });
   } else {
     await createProcessingQueues(boss);
@@ -178,6 +191,7 @@ export function getApp(): Promise<App> {
       library,
       mailer,
       googleEnabled: google !== undefined,
+      vapidPublicKey: pushConfig?.publicKey ?? null,
     };
   })().catch(async (error: unknown) => {
     // Forget a failed start (say, the database was still waking up) so the next

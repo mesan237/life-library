@@ -16,7 +16,7 @@ import type { Actions, PageServerLoad } from "./$types";
 
 export const load: PageServerLoad = async ({ locals, url }) => {
   const user = requireUser(locals);
-  const { db, clock, limits } = await getApp();
+  const { db, clock, limits, vapidPublicKey } = await getApp();
   const settings = await getSettings(db, user.id);
   if (!settings) error(404, "Account not found");
   const quota = await getQuotaStatus({ db, clock, limits }, user.id);
@@ -27,6 +27,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
     practice,
     timeZones: TIME_ZONES,
     limitRange: EXPERIMENT_LIMIT,
+    vapidPublicKey,
     quota,
     saved: url.searchParams.has("saved"),
   };
@@ -51,9 +52,11 @@ export const actions: Actions = {
     const user = requireUser(locals);
     const form = await request.formData();
     const { db } = await getApp();
+    const reminder = formText(form, "reminderTime");
     const result = await updatePracticeSettings(db, user.id, {
       timeZone: formText(form, "timeZone"),
       experimentLimit: Number(formText(form, "experimentLimit")),
+      reminderTime: reminder === "" ? null : Number(reminder),
     });
     if (!result.ok) {
       if (result.reason === "not_found") error(404, "Account not found");
@@ -61,7 +64,9 @@ export const actions: Actions = {
         practiceMessage:
           result.reason === "time_zone_invalid"
             ? "Choose a time zone from the list."
-            : "Choose a number from 1 to 10.",
+            : result.reason === "reminder_invalid"
+              ? "Choose a reminder time from the list."
+              : "Choose a number from 1 to 10.",
       });
     }
     redirect(303, "/settings?saved");

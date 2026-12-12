@@ -50,10 +50,18 @@ export const users = pgTable(
     timeZoneChosen: boolean().notNull().default(false),
     /** How many Habits may be in an Experiment at once (P34, P35). */
     experimentLimit: integer().notNull().default(3),
+    /** The daily reminder's local time, in minutes after midnight (15-minute steps); null when off (P44). */
+    reminderTime: integer(),
+    /** The local date the last reminder was handled for, so it goes out once a day. */
+    remindedOn: date({ mode: "string" }),
   },
   (table) => [
     check("users_preferred_language_check", sql`${table.preferredLanguage} in ('en', 'fr')`),
     check("users_experiment_limit_check", sql`${table.experimentLimit} between 1 and 10`),
+    check(
+      "users_reminder_time_check",
+      sql`${table.reminderTime} is null or (${table.reminderTime} between 0 and 1425 and ${table.reminderTime} % 15 = 0)`
+    ),
   ]
 );
 
@@ -833,5 +841,27 @@ export const completions = pgTable(
       foreignColumns: [practices.id, practices.userId],
     }).onDelete("cascade"),
     index().on(table.userId, table.localDate),
+  ]
+);
+
+/**
+ * A device's web-push subscription for the daily reminder (P44): where to send
+ * it and the keys to encrypt it with. One row per browser endpoint.
+ */
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: text().primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    endpoint: text().notNull().unique(),
+    p256dh: text().notNull(),
+    auth: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (table) => [
+    index().on(table.userId),
+    check("push_subscriptions_endpoint_check", sql`length(${table.endpoint}) between 1 and 2000`),
   ]
 );

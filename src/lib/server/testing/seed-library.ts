@@ -2,7 +2,14 @@
 // all of it (export, account purge). `marker` appears in its texts, ids aside,
 // so tests can look for it. Needs the Library hooks wired to Processing.
 import { randomUUID } from "node:crypto";
-import { accounts, aiUsage, evaluations, evidence, sessions } from "../db/schema";
+import {
+  accounts,
+  aiUsage,
+  evaluations,
+  evidence,
+  pushSubscriptions,
+  sessions,
+} from "../db/schema";
 import {
   addNote,
   addTags,
@@ -109,6 +116,14 @@ export async function seedLibrary(
     providerId: "credential",
     password: `${marker}-PASSWORD-HASH`,
     accessToken: `${marker}-ACCESS-TOKEN`,
+  });
+  await db.insert(pushSubscriptions).values({
+    id: randomUUID(),
+    userId,
+    endpoint: `https://push.example/${marker}`,
+    p256dh: `${marker}-PUSH-KEY`,
+    auth: `${marker}-PUSH-KEY-AUTH`,
+    createdAt: clock.now(),
   });
   await db.insert(sessions).values({
     id: randomUUID(),

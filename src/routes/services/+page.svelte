@@ -35,6 +35,12 @@
 
     <dt>Google</dt>
     <dd>Only if you choose to sign in with Google. Confirms your identity and email address.</dd>
+
+    <dt>Apple, Google and Mozilla push services</dt>
+    <dd>
+      Only if you turn on reminders. They deliver an encrypted message that contains only how many
+      Habits are left.
+    </dd>
   </dl>
 
   <p>{NOT_MEDICAL_ADVICE}</p>

@@ -28,6 +28,8 @@ kill_timeout = "30s"
   AI_USER_MONTHLY_BUDGET_USD = "1"
   # Below the USD 10/month hard limit set in the Anthropic console (P6).
   AI_GLOBAL_MONTHLY_CAP_USD = "8"
+  # Daily reminders: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT are Fly
+  # secrets (RUNBOOK, step 6), set together so the pair stays matched.
 
 [processes]
   web = "node build"

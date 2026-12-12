@@ -69,6 +69,20 @@ export const variables = defineEnvVars({
       "The operator's monthly cap on all AI spending in USD, kept below the provider's own hard limit (P6). Default 8",
     schema: z.string().optional(),
   },
+  VAPID_PUBLIC_KEY: {
+    description:
+      "Web push (daily reminders, M2): the VAPID public key, served to browsers. Make a pair with: npx web-push generate-vapid-keys. Without the three VAPID variables, reminders are off",
+    schema: z.string().optional(),
+  },
+  VAPID_PRIVATE_KEY: {
+    description: "Web push: the VAPID private key, with VAPID_PUBLIC_KEY. A secret",
+    schema: z.string().optional(),
+  },
+  VAPID_SUBJECT: {
+    description:
+      'Web push: how push services can reach the operator, "mailto:you@your-domain" or an https URL',
+    schema: z.string().optional(),
+  },
   TEST_CLOCK: {
     description:
       'End-to-end tests only: "1" lets POST /api/test/clock move the signed-in user\'s clock forward for Practices. Never set it in production',

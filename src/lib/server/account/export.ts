@@ -24,6 +24,7 @@ import {
   practices,
   practiceSchedules,
   processingSteps,
+  pushSubscriptions,
   routines,
   sources,
   tags,
@@ -51,6 +52,7 @@ export async function exportUserData(db: Database, userId: string, now: Date) {
       preferredLanguage: users.preferredLanguage,
       timeZone: users.timeZone,
       experimentLimit: users.experimentLimit,
+      reminderTime: users.reminderTime,
     })
     .from(users)
     .where(eq(users.id, userId));
@@ -77,6 +79,7 @@ export async function exportUserData(db: Database, userId: string, now: Date) {
     experimentRows,
     completionRows,
     routineRows,
+    subscriptionRows,
   ] = await Promise.all([
     db
       .select({
@@ -316,6 +319,11 @@ export async function exportUserData(db: Database, userId: string, now: Date) {
       .from(routines)
       .where(eq(routines.userId, userId))
       .orderBy(asc(routines.position), asc(routines.id)),
+    db
+      .select({ endpoint: pushSubscriptions.endpoint, createdAt: pushSubscriptions.createdAt })
+      .from(pushSubscriptions)
+      .where(eq(pushSubscriptions.userId, userId))
+      .orderBy(asc(pushSubscriptions.createdAt)),
   ]);
 
   const schedulesByPractice = new Map<string, Array<{ weekdays: number[]; validFrom: string }>>();
@@ -347,6 +355,8 @@ export async function exportUserData(db: Database, userId: string, now: Date) {
       preferredLanguage: user.preferredLanguage,
       timeZone: user.timeZone,
       experimentLimit: user.experimentLimit,
+      /** Minutes after local midnight, or null when off. */
+      reminderTime: user.reminderTime,
     },
     captures: captureRows,
     sources: sourceRows,
@@ -372,6 +382,8 @@ export async function exportUserData(db: Database, userId: string, now: Date) {
     completions: completionRows,
     /** Habits name their Routine with routineId and routinePosition. */
     routines: routineRows,
+    /** Devices with reminders on: each push service address (their encryption keys are left out). */
+    pushSubscriptions: subscriptionRows,
     aiUsage: {
       byMonth: usageRows.map((row) => ({ ...row, costUsd: Number(row.costUsd) })),
     },

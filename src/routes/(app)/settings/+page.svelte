@@ -1,5 +1,7 @@
 <script lang="ts">
   import QuotaNotice from "#lib/components/QuotaNotice.svelte";
+  import ReminderDevice from "#lib/components/ReminderDevice.svelte";
+  import { REMINDER_TIMES } from "#lib/reminder-wording.ts";
   import { resolve } from "$app/paths";
   import type { PageProps } from "./$types";
 
@@ -82,8 +84,24 @@
   <p id="limit-hint" class="hint">
     From 1 to 10. Lowering it ends nothing: it only stops new Experiments until fewer are running.
   </p>
+
+  <label for="reminder-time">Daily reminder</label>
+  <select id="reminder-time" name="reminderTime" aria-describedby="reminder-hint">
+    <option value="" selected={data.practice.reminderTime === null}>Off</option>
+    {#each REMINDER_TIMES as time (time.minutes)}
+      <option value={time.minutes} selected={data.practice.reminderTime === time.minutes}>
+        {time.label}
+      </option>
+    {/each}
+  </select>
+  <p id="reminder-hint" class="hint">
+    At this time, if Habits scheduled that day aren't all done, you get “2 Habits left today” on the
+    devices where you turn reminders on.
+  </p>
   <p><button type="submit">Save Practice settings</button></p>
 </form>
+
+<ReminderDevice publicKey={data.vapidPublicKey} />
 
 <section class="panel" aria-labelledby="quota-title">
   <h2 id="quota-title">AI quota</h2>

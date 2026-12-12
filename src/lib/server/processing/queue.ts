@@ -2,6 +2,7 @@
 import type { PgBoss } from "pg-boss";
 import { pruneAuthAttempts, purgeDueAccounts } from "../account";
 import { log } from "../log";
+import { sendDueReminders, type PushSender } from "../notifications";
 import { runRiskCheck } from "../practice";
 import {
   runEvaluation,
@@ -24,11 +25,14 @@ const STEP_QUEUE = "processing-step";
  */
 const URGENT_PRIORITY = 10;
 const SWEEP_QUEUE = "processing-sweep";
+/** The daily reminders, checked every 15 minutes (M2 ticket 08). */
+const REMINDER_QUEUE = "practice-reminders";
 
 /** Creates the queues; safe to call from every process at start-up. */
 export async function createProcessingQueues(boss: PgBoss): Promise<void> {
   await boss.createQueue(STEP_QUEUE);
   await boss.createQueue(SWEEP_QUEUE);
+  await boss.createQueue(REMINDER_QUEUE);
 }
 
 export function bossQueue(boss: PgBoss): ProcessingQueue {
@@ -59,7 +63,10 @@ export function bossQueue(boss: PgBoss): ProcessingQueue {
  */
 export async function registerProcessingWorker(
   boss: PgBoss,
-  deps: ProcessingDependencies
+  deps: ProcessingDependencies & {
+    /** Sends the daily reminders; without it (no VAPID keys) none are sent. */
+    push?: PushSender | undefined;
+  }
 ): Promise<void> {
   await createProcessingQueues(boss);
   // Up to 4 jobs at once: each mostly waits on the model provider or a website.
@@ -106,5 +113,15 @@ export async function registerProcessingWorker(
     // Sign-in and reset attempts older than a day (ticket 03).
     await pruneAuthAttempts(deps);
   });
+  const { push } = deps;
+  if (push) {
+    await boss.schedule(REMINDER_QUEUE, "*/15 * * * *");
+    await boss.work(REMINDER_QUEUE, async () => {
+      await sendDueReminders({ db: deps.db, clock: deps.clock, push });
+    });
+  } else {
+    await boss.unschedule(REMINDER_QUEUE);
+    log.info("reminder.disabled");
+  }
   log.info("processing.worker_registered");
 }

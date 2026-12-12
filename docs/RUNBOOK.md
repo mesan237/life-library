@@ -25,6 +25,7 @@ Steps marked **(first run: check)** were written from Fly's and Backblaze's docu
 3. Create a Backblaze account, choosing the **CA East** region when you sign up. The region is fixed per account.
 4. **Email (Resend).** You need your own domain: Resend only delivers to other people from a verified domain, and `fly.dev` can't be verified. In Resend, add the domain, create the DNS records it lists at your domain registrar, and wait until it shows as verified. Then create an API key with "Sending access". The sender is set as `MAIL_FROM`, for example `Life Library <hello@your-domain>`.
 5. **Google sign-in.** In Google Cloud Console, create a project. Configure the OAuth consent screen: External, app name Life Library, and the scopes `openid`, `email` and `profile` only. Then create an OAuth client ID of type "Web application" with this authorised redirect URI: `https://life-library.fly.dev/api/auth/callback/google`, plus `http://localhost:5173/api/auth/callback/google` for local development. While the consent screen is in "Testing", only the test users you list there can sign in. Publish it before inviting testers; these scopes don't need Google's review.
+6. **Daily reminders (web push).** Run `npx web-push generate-vapid-keys` once, on your own computer. It prints a public and a private key. Keep the pair together: a new pair cuts off every device that has reminders on, until each turns them on again. The private key is a secret. After the first deploy, check on a real Android phone (Chrome) and on an iPhone with Life Library added to the home screen (iOS 16.4 or later): in Settings, choose a reminder time a few minutes ahead, turn reminders on for the device, leave a Habit not done, and wait for "1 Habit left today". Tapping it opens Today.
 
 ### 2. Database and app
 
@@ -43,10 +44,14 @@ fly secrets set -a life-library --stage \
   RESEND_API_KEY=<key from step 4> \
   MAIL_FROM="Life Library <hello@your-domain>" \
   GOOGLE_CLIENT_ID=<from step 5> \
-  GOOGLE_CLIENT_SECRET=<from step 5>
+  GOOGLE_CLIENT_SECRET=<from step 5> \
+  VAPID_PUBLIC_KEY=<from step 6> \
+  VAPID_PRIVATE_KEY=<from step 6> \
+  VAPID_SUBJECT="mailto:hello@your-domain"
 # Optional: OPENALEX_API_KEY=<key>  NCBI_API_KEY=<key>
 # Without RESEND_API_KEY and MAIL_FROM, no email is sent (logged as mail.not_sent).
 # Without the two GOOGLE_ values, the Google buttons are hidden.
+# Without the three VAPID_ values, daily reminders are off (logged as reminder.disabled).
 ```
 
 Secrets go only into Fly. Never write them in `fly.toml`, `.env.example`, or anywhere else in the repository. `fly secrets list -a life-library` shows their names, not their values.
@@ -162,6 +167,9 @@ Events that need attention:
 | `ai.global_cap_reached` | This month's AI spending reached `AI_GLOBAL_MONTHLY_CAP_USD`. AI steps wait until next month. Raise the cap only if the provider limit allows it |
 | `web.start_failed`, `web.request_failed` | The web app couldn't start (often the database) or a request failed unexpectedly |
 | `worker.uncaught_exception`, `worker.unhandled_rejection`, `worker.pg_boss_error` | The worker crashed or lost its queue. Fly restarts a crashed worker |
+| `reminder.run` | Every 15 minutes: how many reminders were due, sent, gone (the device's subscription was deleted) and failed |
+| `reminder.send_failed` | A push service refused or didn't answer, with its HTTP status or error class. Not retried that day |
+| `reminder.disabled` | The VAPID keys aren't set, so no reminder is sent |
 | `account.purge_failed` | An account past its grace period couldn't be deleted. The next sweep retries it |
 | `mail.send_failed` | Resend refused or didn't answer (`status` or `category` says which). Check the API key and the domain in Resend |
 | `mail.not_sent` | `RESEND_API_KEY` or `MAIL_FROM` is missing: emails are not sent |

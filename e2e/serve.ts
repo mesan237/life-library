@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInvitations, formatInvitationCode } from "../src/lib/server/account";
 import { connectDatabase } from "../src/lib/server/db";
+import { generateVAPIDKeys } from "web-push";
 
 const PORT = "4173";
 const origin = `http://localhost:${PORT}`;
@@ -18,6 +19,9 @@ const codes = await createInvitations(db, 500);
 await close();
 mkdirSync("e2e/.state", { recursive: true });
 writeFileSync("e2e/.state/invitations.txt", codes.map(formatInvitationCode).join("\n"));
+
+// A throwaway key pair, so Settings offers reminders.
+const vapid = generateVAPIDKeys();
 
 const server = spawn(process.execPath, ["build"], {
   stdio: "inherit",
@@ -33,6 +37,9 @@ const server = spawn(process.execPath, ["build"], {
     BETTER_AUTH_SECRET: "e2e-only-secret-not-used-anywhere-else-0000",
     AI_MODEL: "fake:echo",
     TEST_CLOCK: "1",
+    VAPID_PUBLIC_KEY: vapid.publicKey,
+    VAPID_PRIVATE_KEY: vapid.privateKey,
+    VAPID_SUBJECT: "mailto:e2e@example.com",
   },
 });
 const stop = () => server.kill();
