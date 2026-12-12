@@ -40,12 +40,30 @@ Principles: private by default, knowledge first and habits second, AI-assisted t
 | P24 | **The Understand step in M1** means an AI Summary plus the user's Notes, displayed so the two are clearly distinguishable. | 2026-12-04 |
 | P25 | **Search in M1** is keyword search plus filters by Category, Tag, Source, Verdict, and review status. Semantic search waits for M3. | 2026-12-04 |
 | P26 | **M2 Practice model.** A Practice is either a Habit or an Action. Adopting a Habit starts a 21-day Experiment that ends in integrate, adjust, or drop. "Newly introduced" means "in an active Experiment", so the limit of 3 counts active Experiments, and Established Habits never count. Full vocabulary in [GLOSSARY.md](../GLOSSARY.md). | 2026-12-04 |
-| P27 | **A Practice inherits the highest Risk level among its Discovery's Claims.** | 2026-12-04 |
+| P27 | **A Practice inherits the highest Risk level among its Discovery's Claims.** *Extended by P41 (2026-12-12):* the AI also checks the Practice's own wording, and the higher level wins. | 2026-12-04 |
 | P28 | **A Practice can be adopted when its Claims are *Not supported*,** after an explicit warning. *High* risk remains blocked. | 2026-12-04 |
 | P29 | **Deleting a Discovery keeps the Practices derived from it.** They lose only the link to the Discovery. | 2026-12-04 |
 | P30 | **Account deletion has a 14-day grace period.** Data export is offered first, and the user can cancel during the grace period. After it, all data is permanently deleted. | 2026-12-04 |
 | P31 | **M1 Evidence comes from scholarly sources only** (OpenAlex, Europe PMC, PubMed). See [ADR 0005](adr/0005-m1-evidence-from-scholarly-sources-only.md). | 2026-12-04 |
 | P32 | **AI providers.** Development uses the Gemini free tier with the developer’s own data only. The beta uses Claude Haiku 5.5 under a hard spending limit, with Gemini Flash-Lite (paid) as the alternative. Prompts are kept under 100K tokens, where pricing goes up. | 2026-12-04 |
+| P33 | **M2 scope.** Practices (Habits and Actions), the Adoption Queue, Adoption with the risk and evidence checks, Experiments and their review, Completions, Routines, a Today screen, and one optional daily reminder. Ask My Library, semantic search and insights stay in M3. | 2026-12-12 |
+| P34 | **Creating Practices.** The user writes a Practice, from a Discovery or on its own. On a Discovery, an on-demand "Suggest Practices" asks the AI for up to 3 suggestions (it uses quota); the user chooses which go into the Adoption Queue. Nothing is suggested automatically. | 2026-12-12 |
+| P35 | **A Habit's schedule** is every day or chosen weekdays. "N times a week" and times of day come later. | 2026-12-12 |
+| P36 | **Days follow the user's time zone**, detected from the browser and editable in Settings. A Completion is recorded against the user's local date. Today and the two previous days can be marked or unmarked. | 2026-12-12 |
+| P37 | **Experiments.** Adopting a Habit starts an Experiment of 21 days by default (7 to 60, chosen at Adoption). On its last day it becomes *review due* and keeps counting toward the limit until reviewed. The review shows on how many scheduled days the Habit was done, with an optional note, and offers integrate (Established), adjust (change the schedule or wording; a new Experiment starts) or drop (inactive; it can go back into the Adoption Queue). No streaks are shown. | 2026-12-12 |
+| P38 | **Actions** stay open until marked done. They have no due date and never count toward the limit. | 2026-12-12 |
+| P39 | **The limit on active Experiments** is 3 by default; the user can set 1 to 10 in Settings. At the limit, adopting a Habit is refused with an explanation, and the Habit stays in the Adoption Queue. | 2026-12-12 |
+| P40 | **Routines** are ordered groups of Habits shown together. Each Habit keeps its own schedule; a Routine has no schedule of its own. | 2026-12-12 |
+| P41 | **A Practice's Risk level** is the highest of its Discovery's Claims (P27) and an AI check of the Practice's own wording, so a High-risk Practice written by hand, or edited away from its Claims, is still blocked. While the check hasn't run, or AI is off, Adoption asks for the Elevated acknowledgment. | 2026-12-12 |
+| P42 | **The evidence warning (P28)** appears before Adoption when any Claim of the Practice's Discovery has a latest Verdict of *Not supported*. High risk stays blocked whatever the Verdict. | 2026-12-12 |
+| P43 | **A fifth main navigation item, Today**: today's Habits grouped by Routine, active Experiments and reviews due, open Actions, and the way to the Adoption Queue. | 2026-12-12 |
+| P44 | **Reminders.** One optional daily web-push reminder at a time the user chooses, saying how many Habits are left today. On iPhone it works only with the app installed (iOS 16.4 or later). No email reminders. The push services (Apple, Google, Mozilla) are listed on the services page. | 2026-12-12 |
+| P45 | **Offline in M2:** marking a Completion needs a connection; only capture works offline (P14). | 2026-12-12 |
+| P46 | **An adopted Practice's title is fixed.** A Habit's schedule can change at any time and affects only the days ahead. The title changes only through "adjust" at the Experiment review, which checks risk again before the new Experiment starts. | 2026-12-12 |
+| P47 | **Ending early and deleting.** An active Experiment can be reviewed early. An Established Habit can be stopped at any time and becomes inactive. Deleting a Practice asks for confirmation and deletes its Experiments and Completions. | 2026-12-12 |
+| P48 | **Later changes to risk or evidence never undo an Adoption.** The Practice shows the current warnings; adopting again after a drop goes through the checks again. | 2026-12-12 |
+| P49 | **Reminder text gives a count only** ("2 Habits left today"), never Habit names, because it shows on the lock screen. | 2026-12-12 |
+| P50 | **Lowering the limit ends nothing.** It only blocks new Adoptions until fewer Experiments are active than the limit. | 2026-12-12 |
 
 ## Open questions
 

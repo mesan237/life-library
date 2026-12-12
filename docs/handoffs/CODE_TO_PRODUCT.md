@@ -102,3 +102,15 @@ Investigate the technology stack (Phase D), with a recommendation and ADRs for t
 P30 says that after the grace period "all data is permanently deleted". As built (approved by the user), the purge deletes the account and everything it owns, with one exception: **AI usage records are kept without any link to the user.** They hold only task name, model, token counts, cost and time, so that this month's global spending cap (USD 8 a month) is still counted correctly. They contain no user content and can't be traced back to the person. Please confirm this reading of P30, or say if usage records must be deleted too (the global cap would then undercount for up to a month after a deletion).
 
 Also: the deletion confirmation email is composed but not delivered until Resend is connected (ticket 03).
+
+## 2026-12-12: M2 (Practices) decisions and wording, for review
+
+The operator accepted two decision rounds for M2: **P33–P50** in [PRODUCT.md](../PRODUCT.md) (P27 is extended by P41). The draft M2 spec is [tickets/m2-practice/spec.md](../tickets/m2-practice/spec.md); its "Decisions this spec adds" are implementation choices awaiting the operator's approval.
+
+Please review:
+
+- **User-facing wording** in [UX_SPEC.md §7.8](../UX_SPEC.md): the High-risk block, the Not-supported warning, the Experiment limit, the reminder text, and the iPhone reminder note. The Elevated message is reused from §5.2 unchanged.
+- **The services page line** for push services (§7.10).
+- **AI tasks** `suggest_practices` and `assess_practice_risk` in [AI_SPEC.md §3.8–3.9](../AI_SPEC.md), in particular the categories that make a Practice High (medication, fasting, treating a medical condition).
+
+Nothing in M2 is implemented yet.

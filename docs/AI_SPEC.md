@@ -30,6 +30,8 @@ runTask<T>(task: TaskName, input: TaskInput, user: UserContext): Promise<TaskRes
 | `summarize` | same | same | 400 | low |
 | `write_queries` | same | same | 300 | low |
 | `assess_claim` | same | same | 1,500 | medium |
+| `suggest_practices` (M2) | same | same | 800 | low |
+| `assess_practice_risk` (M2) | same | same | 200 | low |
 
 Model ids live in configuration (P6, P32). Moving `assess_claim` to a stronger model is a configuration change, done only if the evaluation set in §6 shows the cheap model reasons poorly.
 
@@ -178,6 +180,44 @@ The prompt gives the P12 definitions with examples:
 - **Low:** everything else.
 
 The model is told to pick the higher level when unsure and to set `risk_uncertain: true` when it hesitated. **When `risk_uncertain` is true, the stored level is raised by one** (Low → Elevated, Elevated → High), so caution does not rely on the model following the instruction.
+
+### 3.8 `suggest_practices` (M2, on demand)
+
+Runs only when the user asks for suggestions on a Discovery ([M2 spec](tickets/m2-practice/spec.md), "Practice suggestions").
+
+**Input:** the Discovery text; its Summary, if any; its Claims, each with its Risk level and latest Verdict (or none); the user's preferred language. Claims with a High Risk level are **not sent**, so nothing can be built on them.
+
+**Output**
+```
+{
+  suggestions: Array<{                 // 0..3
+    title: string,                      // 1..120
+    kind: "habit" | "action",
+    schedule: "every_day" | "weekdays" | null,   // null for an action; "weekdays" = Monday to Friday
+    why: string,                        // 1..200, one sentence
+    claim_ids: string[]                 // 1..n, ids of the Claims it acts on, from those sent
+  }>
+}
+```
+
+**Prompt rules:** suggest small, concrete, everyday things a person can do, in the Discovery's language. Base each on the Claims sent; when no Claim is something a person could act on (an opinion, a historical fact), return no suggestions. Never a dose, an amount of a supplement or medication, a fasting length, or a training load (rule 2 and 3). Prefer Claims whose latest Verdict is *Well supported* or *Some support*; never present a suggestion as recommended by research.
+
+**Checks:** every `claim_ids` entry must be one of the ids sent (so never a High-risk Claim); `schedule` must be null exactly when `kind` is "action"; a title or why containing a number followed by a unit of dose or time (`mg`, `g`, `IU`, `ml`, `hours of fasting`, and the French equivalents) fails the check. Any failed check: `invalid_output`, not retried.
+
+### 3.9 `assess_practice_risk` (M2)
+
+Runs when a Practice is created and whenever its title changes ([M2 spec](tickets/m2-practice/spec.md), "Practice risk check").
+
+**Input:** the Practice's title, kind and why.
+
+**Output**
+```
+{ risk_level: "low" | "elevated" | "high", risk_uncertain: boolean }
+```
+
+**Prompt rules:** the §3.7 definitions and examples, applied to what the Practice asks the person to do. Pick the higher level when unsure.
+
+**Checks:** `risk_uncertain: true` raises the level by one, as in §3.7. The result is saved only if the Practice's title is still the one that was sent.
 
 ## 4. Reason codes
 
