@@ -268,6 +268,7 @@ describe("practice: Adoption, time zone and the Experiment limit", () => {
       timeZone: null,
       timeZoneChosen: false,
       experimentLimit: 3,
+      reminderTime: null,
     });
     expect(await detectTimeZone(database.db, userId, "Not/AZone")).toBe(false);
     expect(await detectTimeZone(database.db, userId, "Africa/Douala")).toBe(true);
@@ -284,6 +285,7 @@ describe("practice: Adoption, time zone and the Experiment limit", () => {
       timeZone: "America/Toronto",
       timeZoneChosen: true,
       experimentLimit: 5,
+      reminderTime: null,
     });
   });
 

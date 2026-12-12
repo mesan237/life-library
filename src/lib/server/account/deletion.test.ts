@@ -21,6 +21,7 @@ import {
   experiments,
   completions,
   routines,
+  pushSubscriptions,
   invitations,
   notes,
   processingSteps,
@@ -80,6 +81,7 @@ const OWNED = {
   experiments,
   completions,
   routines,
+  push_subscriptions: pushSubscriptions,
 };
 
 describe("account: deletion", () => {

@@ -33,6 +33,7 @@ const EXPORTED_TABLES = {
   experiments: "experiments",
   completions: "completions",
   routines: "routines",
+  push_subscriptions: "pushSubscriptions",
 };
 
 describe("account: data export", () => {
@@ -92,6 +93,7 @@ describe("account: data export", () => {
       preferredLanguage: "en",
       timeZone: null,
       experimentLimit: 3,
+      reminderTime: null,
     });
 
     expect(exported.captures.map((c) => c.kind)).toEqual(["text", "url"]);
@@ -161,6 +163,9 @@ describe("account: data export", () => {
       routineId: exported.routines[0]?.id,
       routinePosition: 1,
     });
+    expect(exported.pushSubscriptions).toEqual([
+      { endpoint: "https://push.example/ALPHA", createdAt: expect.any(Date) as unknown },
+    ]);
     expect(exported.completions).toEqual([
       expect.objectContaining({ practiceId: exported.practices[0]?.id, localDate: "2026-12-11" }),
     ]);
@@ -183,6 +188,7 @@ describe("account: data export", () => {
     expect(file).not.toContain("SESSION-TOKEN");
     expect(file).not.toContain("searchDocument");
     expect(file).not.toContain("idempotencyKey");
+    expect(file).not.toContain("PUSH-KEY");
   });
 
   it("returns nothing for an unknown user", async () => {

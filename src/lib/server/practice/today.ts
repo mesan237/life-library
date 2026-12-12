@@ -182,3 +182,11 @@ export async function todayView(
     hasPractices: all.length > 0,
   };
 }
+
+/** How many Habits scheduled on the user's local today aren't done yet (for the reminder). */
+export async function habitsLeftToday(
+  deps: { db: Database; clock: Clock },
+  userId: string
+): Promise<number> {
+  return (await todayView(deps, userId, 0)).habits.filter((habit) => !habit.done).length;
+}

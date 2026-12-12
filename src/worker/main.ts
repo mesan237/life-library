@@ -5,6 +5,7 @@ import { CONNECTION_LIMITS, connectDatabase } from "../lib/server/db";
 import { createEvidenceSearch } from "../lib/server/evaluation";
 import { createHttpFetcher } from "../lib/server/fetcher";
 import { log } from "../lib/server/log";
+import { createWebPushSender, parsePushConfig } from "../lib/server/notifications";
 import { bossQueue, registerProcessingWorker } from "../lib/server/processing/queue";
 import { startWorker } from "./start-worker";
 
@@ -42,6 +43,12 @@ const limits = parseAiLimits({
   globalMonthlyCapUsd: process.env["AI_GLOBAL_MONTHLY_CAP_USD"],
 });
 
+const pushConfig = parsePushConfig({
+  publicKey: process.env["VAPID_PUBLIC_KEY"],
+  privateKey: process.env["VAPID_PRIVATE_KEY"],
+  subject: process.env["VAPID_SUBJECT"],
+});
+
 const { db, close } = await connectDatabase(connectionString, {
   maxConnections: CONNECTION_LIMITS.worker.db,
 });
@@ -58,6 +65,7 @@ await registerProcessingWorker(boss, {
   }),
   fetcher: createHttpFetcher(),
   queue: bossQueue(boss),
+  push: pushConfig ? createWebPushSender(pushConfig) : undefined,
 });
 
 async function shutdown(signal: string) {

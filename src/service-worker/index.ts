@@ -13,6 +13,7 @@ import {
   sendQueued,
   SYNC_TAG,
 } from "#lib/capture-queue.ts";
+import { reminderText } from "#lib/reminder-wording.ts";
 
 /** Background Sync is not in TypeScript's WebWorker library yet. */
 type SyncEvent = ExtendableEvent & { readonly tag: string };
@@ -156,3 +157,42 @@ async function postCapture(request: Request): Promise<Response> {
     return Response.redirect(new URL("/capture?saved", self.location.origin).href, 303);
   }
 }
+
+// The daily reminder (M2 ticket 08): the payload holds only the count (P49).
+self.addEventListener("push", (event) => {
+  let count = 0;
+  try {
+    const data: unknown = event.data?.json();
+    if (
+      typeof data === "object" &&
+      data !== null &&
+      "count" in data &&
+      typeof data.count === "number"
+    )
+      count = data.count;
+  } catch {
+    // Not JSON: show nothing specific.
+  }
+  if (count < 1) return;
+  event.waitUntil(
+    self.registration.showNotification(reminderText(count), {
+      tag: "daily-reminder",
+      icon: "/icon-192.png",
+      data: { url: "/today" },
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const open = windows.find((client) => new URL(client.url).origin === self.location.origin);
+      if (open) {
+        await open.focus();
+        await open.navigate("/today");
+      } else await self.clients.openWindow("/today");
+    })()
+  );
+});

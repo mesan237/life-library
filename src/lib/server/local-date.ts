@@ -52,3 +52,23 @@ export function isTimeZone(value: string): boolean {
 
 /** The zones offered in Settings: UTC, then every IANA zone Intl lists. */
 export const TIME_ZONES: readonly string[] = ["UTC", ...Intl.supportedValuesOf("timeZone")];
+
+const clockFormatters = new Map<string, Intl.DateTimeFormat>();
+
+/** Minutes after local midnight at `now` in `timeZone` (UTC when null): 0 to 1439. */
+export function localMinutes(now: Date, timeZone: string | null): number {
+  const zone = timeZone ?? "UTC";
+  let format = clockFormatters.get(zone);
+  if (!format) {
+    format = new Intl.DateTimeFormat("en-GB", {
+      timeZone: zone,
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+    clockFormatters.set(zone, format);
+  }
+  const parts = format.formatToParts(now);
+  const part = (type: "hour" | "minute") => Number(parts.find((p) => p.type === type)?.value);
+  return part("hour") * 60 + part("minute");
+}
