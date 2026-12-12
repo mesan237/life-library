@@ -67,9 +67,18 @@ An Evaluation is created when processing finishes or when the user asks for a fr
 ### Experiment (M2)
 
 ```
-Adoption ──► active (21 days default) ──► review ──► integrated  → Habit is Established
-                                                 ├─► adjusted    → new Experiment
-                                                 └─► dropped     → Habit is inactive
+Adoption ──► active (21 days by default, 7–60) ──► review due ──► integrated → Habit is Established
+                                                               ├─► adjusted   → new Experiment
+                                                               └─► dropped    → Habit is inactive
+                                                                                (can go back into the Adoption Queue)
+```
+
+An Experiment becomes *review due* on its last day, in the user's time zone, and counts toward the limit until it is reviewed (P37).
+
+### Action (M2)
+
+```
+Adoption Queue ──(Adoption)──► open ──► done
 ```
 
 ## Invariants
@@ -80,14 +89,15 @@ Adoption ──► active (21 days default) ──► review ──► integrate
 4. **Evaluations are append-only.** Re-evaluating adds an Evaluation; it never edits or replaces one.
 5. **AI does not create Categories.** It can only choose from the user's list.
 6. **Nothing is adopted automatically.** Adoption always requires an explicit user decision.
-7. **There are at most N active Experiments per user** (N defaults to 3 and the user can change it). Established Habits never count.
+7. **There are at most N active Experiments per user** (N defaults to 3; the user can set 1 to 10, P39). An Experiment that is *review due* still counts. Established Habits and Actions never count.
 8. **Adoption is gated by risk level** (P12). An *Elevated* Claim requires acknowledgment before Adoption; a *High* Claim cannot be adopted.
 9. **Extraction is capped per Source**: about 10 Discoveries per extraction run (P19).
 
-10. **A Practice inherits the highest Risk level** among the Claims of the Discovery it came from (P27).
+10. **A Practice's Risk level is the highest** among the Claims of the Discovery it came from (P27) and the AI check of its own wording (P41). Until that check has run, Adoption is treated as Elevated.
 11. **Adopting against the evidence is allowed, with a warning.** A Practice whose Claims are *Not supported* can be adopted after an explicit warning; *High* risk stays blocked (P28).
 12. **Deleting a Discovery never deletes Practices.** Practices derived from it keep their history and only lose the link to it (P29).
 13. **Account deletion has a 14-day grace period.** The user is offered a data export first and can cancel during the grace period; after it, all their data is permanently deleted (P30).
+14. **A Completion belongs to one local date** in the user's time zone, at most one per Habit per date (P36).
 
 ## Open domain questions
 
