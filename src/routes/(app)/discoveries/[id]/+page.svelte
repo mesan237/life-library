@@ -271,7 +271,7 @@
         type="text"
         id="new-tags"
         name="tags"
-        value={form?.tagInput ?? ""}
+        defaultValue={form?.tagInput ?? ""}
         aria-describedby="tags-hint"
         required
       />

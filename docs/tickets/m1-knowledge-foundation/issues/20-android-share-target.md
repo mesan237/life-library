@@ -31,3 +31,7 @@ An Android user who installed the app can share a link or text from any app stra
 - **Follow-up (not done, older code):** the same hydration reset can wipe what a person types on sign-up, sign-in or Capture (fields with `value={form?.…}`) if they type before the JavaScript has started, which on 3G can take a moment. Worth a small fix, for example binding the values or rendering `value` only after a failed submission.
 - **Known limit:** sharing while signed out goes to sign-in, which then opens the Library, and the shared content is lost. Sessions last 30 days, so this should be rare. Carrying the share through sign-in would need a "return to" parameter on sign-in.
 - **Not verified on a real phone:** the Android share sheet itself can't be automated. The user should install the app on an Android phone and share a link from Chrome and from another app (for example YouTube).
+
+### 2026-12-12: hydration follow-up fixed
+
+Inputs filled from the last form submission (`value={form?.…}`) are now `defaultValue`, so hydration keeps what was typed before the JavaScript started: Capture (source name, web address), Categories (rename, add), Discovery tags, Source edit (name, web address), and the auth pages since ticket 03. The server still renders the value. None of these forms uses `use:enhance`, where `defaultValue` would behave differently. Playwright `typed-before-hydration.spec.ts` holds the page scripts, types, releases them and checks each field. It failed on the old code, and it also checks the Kind and Category lists, which were already fine.
