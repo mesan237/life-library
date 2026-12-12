@@ -2,6 +2,7 @@
 import type { PgBoss } from "pg-boss";
 import { pruneAuthAttempts, purgeDueAccounts } from "../account";
 import { log } from "../log";
+import { runRiskCheck } from "../practice";
 import {
   runEvaluation,
   runExtraction,
@@ -11,8 +12,9 @@ import {
   type ProcessingQueue,
 } from "./index";
 
-/** A job runs one processing step, one Evaluation or one extraction run. */
-type Job = { stepId: string } | { evaluationId: string } | { runId: string };
+/** A job runs one processing step, one Evaluation, one extraction run or one Practice risk check. */
+type Job =
+  { stepId: string } | { evaluationId: string } | { runId: string } | { practiceId: string };
 
 const STEP_QUEUE = "processing-step";
 const SWEEP_QUEUE = "processing-sweep";
@@ -32,7 +34,9 @@ export function bossQueue(boss: PgBoss): ProcessingQueue {
           ? { evaluationId: id }
           : options?.kind === "extraction"
             ? { runId: id }
-            : { stepId: id };
+            : options?.kind === "risk_check"
+              ? { practiceId: id }
+              : { stepId: id };
       await boss.send(STEP_QUEUE, data, delay > 0 ? { startAfter: delay } : {});
     },
   };
@@ -57,6 +61,13 @@ export async function registerProcessingWorker(
       const retry = await runExtraction(deps, id);
       if (retry)
         await deps.queue.send(id, { delaySeconds: retry.retryInSeconds, kind: "extraction" });
+      return;
+    }
+    if ("practiceId" in job.data) {
+      const id = job.data.practiceId;
+      const retry = await runRiskCheck(deps, id);
+      if (retry)
+        await deps.queue.send(id, { delaySeconds: retry.retryInSeconds, kind: "risk_check" });
       return;
     }
     if ("evaluationId" in job.data) {

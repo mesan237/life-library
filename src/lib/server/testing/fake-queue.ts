@@ -3,7 +3,11 @@ import type { ProcessingQueue } from "../processing";
 export type FakeQueue = ProcessingQueue & {
   /** Jobs sent so far, oldest first. */
   /** `stepId` holds an Evaluation id when `kind` is "evaluation". */
-  sent: Array<{ stepId: string; delaySeconds: number; kind?: "evaluation" | "extraction" }>;
+  sent: Array<{
+    stepId: string;
+    delaySeconds: number;
+    kind?: "evaluation" | "extraction" | "risk_check";
+  }>;
   /** Removes and returns the jobs sent so far. */
   take(): FakeQueue["sent"];
 };
@@ -17,7 +21,9 @@ export function createFakeQueue(): FakeQueue {
       sent.push({
         stepId: id,
         delaySeconds: options?.delaySeconds ?? 0,
-        ...(options?.kind === "evaluation" || options?.kind === "extraction"
+        ...(options?.kind === "evaluation" ||
+        options?.kind === "extraction" ||
+        options?.kind === "risk_check"
           ? { kind: options.kind }
           : {}),
       });

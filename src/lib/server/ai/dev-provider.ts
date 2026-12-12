@@ -35,6 +35,20 @@ export const echoProvider: ModelProvider = {
           : [];
       return Promise.resolve({ ok: true, output: { language: "other", claims }, usage });
     }
+    if (request.task === "assess_practice_risk") {
+      // Same development rule as Claims: "medication" is High, "supplement" is Elevated.
+      const text = (
+        between(request.prompt, "practice") +
+        " " +
+        between(request.prompt, "why")
+      ).toLowerCase();
+      const risk_level = text.includes("medication")
+        ? "high"
+        : text.includes("supplement")
+          ? "elevated"
+          : "low";
+      return Promise.resolve({ ok: true, output: { risk_level, risk_uncertain: false }, usage });
+    }
     if (request.task === "extract_discoveries") {
       // The page's first three substantial paragraphs, marked as a stand-in.
       const discoveries = between(request.prompt, "content")

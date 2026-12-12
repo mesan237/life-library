@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RiskBadge from "#lib/components/RiskBadge.svelte";
   import {
     PRACTICE_KIND_LABELS,
     PRACTICE_STATE_LABELS,
@@ -66,6 +67,9 @@
           <li>
             <a href={resolve("/(app)/practices/[id]", { id: practice.id })}>
               <span class="title">{practice.title}</span>
+              {#if data.risks[practice.id] === "elevated" || data.risks[practice.id] === "high"}
+                <RiskBadge level={data.risks[practice.id] ?? "low"} />
+              {/if}
               <span class="hint meta">
                 <span>{PRACTICE_KIND_LABELS[practice.kind]}</span>
                 {#if practice.weekdays}

@@ -45,6 +45,7 @@ import {
   type EvidenceSearch,
 } from "../evaluation";
 import { claimIdsOf, getClaim } from "../library";
+import { sweepRiskChecks } from "../practice";
 
 export type StepKind = (typeof STEP_KINDS)[number];
 export type StepStatus = (typeof STEP_STATUSES)[number];
@@ -57,13 +58,13 @@ export { RETRY_DELAYS_SECONDS };
 export { runEvaluation };
 
 /**
- * Sends "run this step", "run this Evaluation" or "run this extraction run"
- * jobs. Production: pg-boss (./queue.ts). Tests: a list.
+ * Sends "run this step", "run this Evaluation", "run this extraction run" or
+ * "run this Practice's risk check" jobs. Production: pg-boss (./queue.ts). Tests: a list.
  */
 export type ProcessingQueue = {
   send(
     id: string,
-    options?: { delaySeconds?: number; kind?: "step" | "evaluation" | "extraction" }
+    options?: { delaySeconds?: number; kind?: "step" | "evaluation" | "extraction" | "risk_check" }
   ): Promise<void>;
 };
 
@@ -423,13 +424,15 @@ export async function sweep({
   for (const id of evaluationIds) await queue.send(id, { kind: "evaluation" });
   const runIds = await sweepExtractions({ db, clock });
   for (const id of runIds) await queue.send(id, { kind: "extraction" });
+  const practiceIds = await sweepRiskChecks({ db, clock });
+  for (const id of practiceIds) await queue.send(id, { kind: "risk_check" });
   if (due.length + evaluationIds.length > 0)
     log.info("processing.sweep_queued", {
       recovered: recovered.length,
       lost: lost.length,
       evaluations: evaluationIds.length,
     });
-  return due.length + evaluationIds.length + runIds.length;
+  return due.length + evaluationIds.length + runIds.length + practiceIds.length;
 }
 
 /**

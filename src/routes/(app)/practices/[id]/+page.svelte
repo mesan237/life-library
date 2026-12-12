@@ -1,10 +1,16 @@
 <script lang="ts">
   import PracticeFields from "#lib/components/PracticeFields.svelte";
+  import RiskBadge from "#lib/components/RiskBadge.svelte";
   import {
+    NOT_SUPPORTED_MESSAGE,
     PRACTICE_KIND_LABELS,
     PRACTICE_STATE_LABELS,
+    RISK_UNCHECKED_MESSAGE,
     scheduleText,
   } from "#lib/practice-wording.ts";
+  import { reasonMessage } from "#lib/processing-wording.ts";
+  import { ELEVATED_MESSAGE, HIGH_MESSAGE, HIGH_TITLE } from "#lib/risk-wording.ts";
+  import { invalidate } from "$app/navigation";
   import { resolve } from "$app/paths";
   import type { PageProps } from "./$types";
 
@@ -12,6 +18,20 @@
   let practice = $derived(data.practice);
   let here = $derived(resolve("/(app)/practices/[id]", { id: practice.id }));
   let queued = $derived(practice.state === "queued");
+  let risk = $derived(data.risk);
+  let check = $derived(practice.riskCheck);
+  // Waiting or running, and not paused by the global cap: refresh every 5 s until it finishes.
+  let checking = $derived(
+    check.status === "running" || (check.status === "pending" && check.reason === null)
+  );
+
+  $effect(() => {
+    if (!checking) return;
+    const timer = setInterval(() => void invalidate("app:practice"), 5000);
+    return () => {
+      clearInterval(timer);
+    };
+  });
 </script>
 
 <svelte:head>
@@ -36,6 +56,11 @@
   </form>
 {:else}
   {#if form?.message}<p class="error" role="alert">{form.message}</p>{/if}
+  {#if risk?.level === "high"}
+    <div class="panel high" role="note">
+      <p><strong>{HIGH_TITLE}</strong> {HIGH_MESSAGE}</p>
+    </div>
+  {/if}
   <h1 class="title">{practice.title}</h1>
   <p class="hint">
     {PRACTICE_KIND_LABELS[practice.kind]} · {PRACTICE_STATE_LABELS[practice.state]}
@@ -43,6 +68,29 @@
   {#if !queued}
     <p class="hint">You can change the title when you review the Experiment.</p>
   {/if}
+
+  <section class="risk" aria-label="Risk">
+    {#if risk && risk.level !== "low"}
+      <p><RiskBadge level={risk.level} /></p>
+      {#if risk.level === "elevated"}<p class="hint">{ELEVATED_MESSAGE}</p>{/if}
+    {/if}
+    {#if checking}
+      <p class="hint" aria-live="polite">Checking risk…</p>
+    {:else if check.status === "pending"}
+      <p class="hint">{reasonMessage(check.reason)}</p>
+    {:else if check.status === "failed" || check.status === "skipped"}
+      <p class="hint">{RISK_UNCHECKED_MESSAGE} {reasonMessage(check.reason)}</p>
+      <form method="POST" action="?/retryRiskCheck" class="actions">
+        {#if check.reason === "ai_off"}
+          <a href={resolve("/(app)/settings")}>Turn on in Settings</a>
+        {/if}
+        <button class="small" type="submit">Retry</button>
+      </form>
+    {/if}
+    {#if risk?.notSupported}
+      <p class="warning" role="note">{NOT_SUPPORTED_MESSAGE}</p>
+    {/if}
+  </section>
 
   <dl>
     {#if practice.weekdays}
@@ -126,6 +174,19 @@
   }
   .confirm {
     margin-top: 1.5rem;
+  }
+  .high {
+    border-left: 4px solid var(--danger);
+  }
+  .warning {
+    border-left: 4px solid var(--warning);
+    padding-left: 0.75rem;
+  }
+  .small {
+    padding: 0.25rem 1rem;
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--border);
   }
   .danger-link {
     color: var(--danger);

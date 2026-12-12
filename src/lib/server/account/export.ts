@@ -253,6 +253,8 @@ export async function exportUserData(db: Database, userId: string, now: Date) {
         title: practices.title,
         why: practices.why,
         state: practices.state,
+        riskCheckStatus: practices.riskCheckStatus,
+        riskCheckLevel: practices.riskCheckLevel,
         createdAt: practices.createdAt,
         updatedAt: practices.updatedAt,
       })
