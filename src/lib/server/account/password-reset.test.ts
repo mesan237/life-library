@@ -207,26 +207,33 @@ describe("password reset and throttling", () => {
       );
     });
 
-    it("refuses sign-in from an IP address after 20 failures across emails", async () => {
-      const ip = newIp();
-      for (let i = 0; i < THROTTLE_RULES.sign_in.perIp; i++) {
-        await signIn(
-          deps,
-          { email: `guess${String(i)}@example.com`, password: "wrong password!" },
-          new Headers(),
-          ip
+    // 22 sign-ins, each hashing a password (Better Auth hashes even for an unknown
+    // email, so timing doesn't reveal accounts). About 3 s alone, but over 13 s when
+    // every test file runs at once, close to the 15 s default: hence its own limit.
+    it(
+      "refuses sign-in from an IP address after 20 failures across emails",
+      { timeout: 60_000 },
+      async () => {
+        const ip = newIp();
+        for (let i = 0; i < THROTTLE_RULES.sign_in.perIp; i++) {
+          await signIn(
+            deps,
+            { email: `guess${String(i)}@example.com`, password: "wrong password!" },
+            new Headers(),
+            ip
+          );
+        }
+        const { email } = await newUser();
+        expect(await signIn(deps, { email, password: PASSWORD }, new Headers(), ip)).toEqual({
+          ok: false,
+          reason: "throttled",
+        });
+        // Another address is not affected.
+        expect((await signIn(deps, { email, password: PASSWORD }, new Headers(), newIp())).ok).toBe(
+          true
         );
       }
-      const { email } = await newUser();
-      expect(await signIn(deps, { email, password: PASSWORD }, new Headers(), ip)).toEqual({
-        ok: false,
-        reason: "throttled",
-      });
-      // Another address is not affected.
-      expect((await signIn(deps, { email, password: PASSWORD }, new Headers(), newIp())).ok).toBe(
-        true
-      );
-    });
+    );
 
     it("doesn't count successful sign-ins", async () => {
       const { email } = await newUser();
