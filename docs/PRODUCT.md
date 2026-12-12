@@ -59,6 +59,11 @@ Principles: private by default, knowledge first and habits second, AI-assisted t
 | P43 | **A fifth main navigation item, Today**: today's Habits grouped by Routine, active Experiments and reviews due, open Actions, and the way to the Adoption Queue. | 2026-12-12 |
 | P44 | **Reminders.** One optional daily web-push reminder at a time the user chooses, saying how many Habits are left today. On iPhone it works only with the app installed (iOS 16.4 or later). No email reminders. The push services (Apple, Google, Mozilla) are listed on the services page. | 2026-12-12 |
 | P45 | **Offline in M2:** marking a Completion needs a connection; only capture works offline (P14). | 2026-12-12 |
+| P46 | **An adopted Practice's title is fixed.** A Habit's schedule can change at any time and affects only the days ahead. The title changes only through "adjust" at the Experiment review, which checks risk again before the new Experiment starts. | 2026-12-12 |
+| P47 | **Ending early and deleting.** An active Experiment can be reviewed early. An Established Habit can be stopped at any time and becomes inactive. Deleting a Practice asks for confirmation and deletes its Experiments and Completions. | 2026-12-12 |
+| P48 | **Later changes to risk or evidence never undo an Adoption.** The Practice shows the current warnings; adopting again after a drop goes through the checks again. | 2026-12-12 |
+| P49 | **Reminder text gives a count only** ("2 Habits left today"), never Habit names, because it shows on the lock screen. | 2026-12-12 |
+| P50 | **Lowering the limit ends nothing.** It only blocks new Adoptions until fewer Experiments are active than the limit. | 2026-12-12 |
 
 ## Open questions
 

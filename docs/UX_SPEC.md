@@ -23,6 +23,7 @@ A bottom bar on mobile, a left rail from 768 px:
 |---|---|
 | **Library** | Library screen (default after sign-in) |
 | **Capture** | Capture screen; visually the primary button |
+| **Today** (M2) | Today screen (§7.1) |
 | **Search** | Search screen |
 | **Settings** | Settings screen |
 
@@ -207,6 +208,91 @@ The Risk and medical wording needs Product HQ review, and ideally review by some
 - Respects `prefers-reduced-motion` and `prefers-color-scheme` (light and dark).
 - Lists paginate; nothing loads all of a library at once.
 - Dates are shown in the device's locale and time zone.
+
+## 7. M2: Practices
+
+Screens for the [M2 spec](tickets/m2-practice/spec.md). The principles, accessibility and performance rules of §1 and §6 apply.
+
+### 7.1 Today
+
+Header: "Today", with the date in the device's format, and a switch "Today · Yesterday · 2 days ago".
+
+1. **Reviews due** (if any): "Your Experiment with 'Magnesium every evening' has ended. [Review it]".
+2. **Habits for the day**, grouped under each Routine's name in order, then "Other Habits". Each row: a large checkbox (at least 44 × 44 px) labelled with the title, and for a Habit in an Experiment a small "Day 5 of 21". Checking it records a Completion; unchecking removes it. Works as a form post before the JavaScript loads.
+3. **Actions:** open Actions, each with a "Done" checkbox.
+4. **"Adoption Queue (3)"** link, and "Add a Practice".
+
+Empty states:
+- No Practices at all: "Nothing here yet. Turn a Discovery into a Practice, or [add one]."
+- Nothing scheduled that day: "No Habits scheduled for this day."
+
+### 7.2 Practices
+
+Tabs or sections: **Adoption Queue**, **In an Experiment**, **Established**, **Actions** (open, then done), **Inactive**. Each row shows the title, the kind, the Risk badge (Elevated or High, as in §5.2), and for a Habit its schedule ("Every day", "Mon, Wed, Fri"). "Add a Practice" and "Routines" links at the top.
+
+### 7.3 Practice form (create and edit)
+
+Fields: **Title** (required), **Kind** (Habit / Action), **Schedule** for a Habit (Every day / chosen weekdays as seven toggles), **Why** (optional, "Why do you want to do this?"), and, when it came from a Discovery, a link to it. For an adopted Practice, the title is shown read-only with "You can change the title when you review the Experiment."
+
+### 7.4 Practice
+
+Title, kind, state, schedule, Why, the Discovery link (or "From a deleted Discovery" when the link is gone), the Risk badge with its message (§5.2), and the evidence warning when it applies (§7.8).
+
+- **Queued:** [Adopt] and [Edit], [Delete].
+- **In an Experiment:** progress ("Day 5 of 21 · done on 4 of 5 scheduled days"), [Review now], [Change schedule], Routine picker.
+- **Established:** done count over the last 30 scheduled days, [Change schedule], [Stop this Habit], Routine picker.
+- **Inactive:** [Put back in the Adoption Queue], [Delete].
+- **Risk check:** "Checking risk…" while it runs; when skipped or failed, "We couldn't check this Practice's risk, so adopting it asks you to confirm first." with Retry when failed.
+
+Delete asks: "Delete this Practice? Its Experiments and Completions are deleted too."
+
+### 7.5 Adoption
+
+A short page or dialog, in this order:
+
+1. **High risk:** the block message (§7.8) and no Adopt button.
+2. **Limit reached** (Habits): the limit message and links to the active Experiments.
+3. **Elevated risk:** the §5.2 Elevated message and a required checkbox "I understand".
+4. **Not supported:** the warning (§7.8) and a required checkbox "I understand".
+5. For a Habit: "Experiment length" (7 to 60 days, default 21) and the dates it covers.
+6. [Adopt this Habit] / [Adopt this Action].
+
+### 7.6 Experiment review
+
+"How did 'Magnesium every evening' go?" Then: the dates, "done on 17 of 21 scheduled days", the user's Why, an optional note ("What did you notice?"), and three choices:
+
+- **Keep it** (integrate): "It becomes an Established Habit and no longer counts toward your limit."
+- **Adjust and try again**: shows the schedule and the title for editing and the length for the new Experiment.
+- **Drop it**: "It stops appearing on Today. You can put it back in the Adoption Queue later."
+
+### 7.7 Routines
+
+The user's Routines in order, each with its Habits in order: rename, reorder (up and down buttons, no drag needed), delete ("Delete the Routine 'Evening'? Its Habits stay."), and "Add a Routine". A Habit is added to a Routine from the Practice screen.
+
+### 7.8 Wording (Product HQ review, with §5.2)
+
+| Situation | Message |
+|---|---|
+| High risk | "This can't be adopted in Life Library: it involves medication, fasting or treating a medical condition. Talk to a health professional." |
+| Not supported | "The research found no effect for this, or the opposite. You can still try it as an Experiment." |
+| Limit reached | "You already have 3 Habits in an Experiment. Review or end one first, or raise the limit in Settings." |
+| Suggestions unavailable, AI off | "Suggestions need AI, which is turned off. [Turn on in Settings]" |
+| Suggestions unavailable, quota | "You've used this month's AI budget. Suggestions are available again on {date}." |
+| No suggestions returned | "No Practices to suggest: this Discovery doesn't contain something to act on." |
+| Reminder | "2 Habits left today" (singular: "1 Habit left today") |
+| Reminders on iPhone in the browser | "On iPhone, reminders work once Life Library is on your home screen (iOS 16.4 or later): Share → Add to Home Screen." |
+
+### 7.9 On the Discovery screen
+
+A **Practices** section after Claims: the Practices made from this Discovery (title, state), [Make this a Practice], and [Suggest Practices] with its status: "Suggesting…", the suggestions (each with title, kind, schedule, why and [Add to my queue], which opens the form pre-filled), or the reasons in §7.8. Suggestions are labelled as AI, like the Summary.
+
+### 7.10 Settings additions
+
+- **Time zone:** a picker, pre-set from the device.
+- **Habits in an Experiment at once:** 1 to 10 (default 3).
+- **Daily reminder:** off, or a time in 15-minute steps; [Turn on reminders on this device] / [Turn off on this device].
+
+The services page adds: "Apple, Google and Mozilla push services, only if you turn on reminders. They deliver an encrypted message that contains only how many Habits are left."
 
 ## Decisions this document adds (confirmed 2026-12-04)
 
