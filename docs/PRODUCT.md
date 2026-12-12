@@ -64,6 +64,11 @@ Principles: private by default, knowledge first and habits second, AI-assisted t
 | P48 | **Later changes to risk or evidence never undo an Adoption.** The Practice shows the current warnings; adopting again after a drop goes through the checks again. | 2026-12-12 |
 | P49 | **Reminder text gives a count only** ("2 Habits left today"), never Habit names, because it shows on the lock screen. | 2026-12-12 |
 | P50 | **Lowering the limit ends nothing.** It only blocks new Adoptions until fewer Experiments are active than the limit. | 2026-12-12 |
+| P51 | **M3 scope.** Semantic search, related Discoveries and Ask My Library, all built on embeddings of the user's Discoveries. Insights and advanced research (deep multi-step research per Claim, ADR 0001) move to M4. | 2026-12-12 |
+| P52 | **Ask My Library answers only from the user's own library** and cites the Discoveries it used, with their Claims' Verdicts. No outside knowledge and no web search; when the library doesn't cover the question, it says so. The health-risk policy applies (no doses; High-risk Claims are named as such). It uses the monthly AI quota and is unavailable when AI is off. | 2026-12-12 |
+| P53 | **Embeddings are computed by a small open multilingual model run on the app's own servers** (multilingual-e5-small, 8-bit), so the text goes to no new third party and costs nothing per use. *Measured 2026-12-12* ([research](research/m3-embeddings-measurement.md)): about 500 MB of memory and 120 ms per Discovery, so the worker moves to 1 GB. | 2026-12-12 |
+| P54 | **Embeddings are stored in Postgres with the pgvector extension**, not in a separate vector database. | 2026-12-12 |
+| P55 | **Semantic search and related Discoveries keep working when AI is off**, because the embedding model runs on the app's own server and nothing is sent to an AI provider. Ask My Library needs AI. | 2026-12-12 |
 
 ## Open questions
 
