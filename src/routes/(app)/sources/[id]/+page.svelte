@@ -48,7 +48,13 @@
     <h1>Edit Source</h1>
     {#if form?.message}<p class="error" role="alert">{form.message}</p>{/if}
     <label for="name">Name</label>
-    <input type="text" id="name" name="name" maxlength="200" value={form?.name ?? source.name} />
+    <input
+      type="text"
+      id="name"
+      name="name"
+      maxlength="200"
+      defaultValue={form?.name ?? source.name}
+    />
     <label for="kind">Kind</label>
     <select id="kind" name="kind">
       {#each kinds as [value, label] (value)}
@@ -64,7 +70,7 @@
       name="url"
       inputmode="url"
       maxlength="2000"
-      value={form?.url ?? source.url ?? ""}
+      defaultValue={form?.url ?? source.url ?? ""}
     />
     <p><button type="submit">Save</button> <a href={here}>Cancel</a></p>
   </form>

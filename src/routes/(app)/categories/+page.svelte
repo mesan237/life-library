@@ -57,7 +57,7 @@
             type="text"
             id="rename-{category.id}"
             name="name"
-            value={form?.renameName ?? category.name}
+            defaultValue={form?.renameName ?? category.name}
             maxlength="50"
             required
           />
@@ -91,7 +91,7 @@
       type="text"
       id="new-category"
       name="name"
-      value={form?.addName ?? ""}
+      defaultValue={form?.addName ?? ""}
       maxlength="50"
       required
     />

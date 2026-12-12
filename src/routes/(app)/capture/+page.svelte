@@ -132,7 +132,7 @@
         list="source-names"
         autocomplete="off"
         maxlength="200"
-        value={form?.sourceName ?? ""}
+        defaultValue={form?.sourceName ?? ""}
         aria-describedby="source-hint"
       />
       <datalist id="source-names">
@@ -160,7 +160,7 @@
             name="sourceUrl"
             inputmode="url"
             maxlength="2000"
-            value={form?.sourceUrl ?? ""}
+            defaultValue={form?.sourceUrl ?? ""}
           />
         </div>
       </div>
