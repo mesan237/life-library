@@ -93,3 +93,21 @@ _Avoid_: Mastered, completed, permanent
 **Completion**:
 A record that a Habit was done on a given day, or that an Action was done.
 _Avoid_: Check-in, log, tick
+
+### Asking and finding (M3)
+
+**Search by meaning**:
+Finding Discoveries whose meaning is close to the words searched for, even when they share no words, in French or English. It works alongside word search, in the same search box.
+_Avoid_: Semantic search (in the interface), smart search, AI search
+
+**Related Discoveries**:
+Up to five of the user's own Discoveries whose meaning is closest to the one being read.
+_Avoid_: Similar items, recommendations, see also
+
+**Ask My Library**:
+Asking a question in plain words and getting an Answer written from the user's own Discoveries only.
+_Avoid_: Chat, assistant, conversation
+
+**Answer**:
+What Ask My Library writes in reply to a question: written by AI from the user's own Discoveries, citing the ones it used. It is never outside knowledge and never advice.
+_Avoid_: Response, reply, result, recommendation

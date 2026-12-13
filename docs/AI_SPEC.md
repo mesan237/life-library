@@ -219,6 +219,27 @@ Runs when a Practice is created and whenever its title changes ([M2 spec](ticket
 
 **Checks:** `risk_uncertain: true` raises the level by one, as in §3.7. The result is saved only if the Practice's title is still the one that was sent.
 
+### 3.10 `ask_library` (M3, on demand)
+
+Runs when the user asks a question ([M3 spec](tickets/m3-ask-and-search/spec.md), "Ask My Library"). Not called when no Discovery matches the question.
+
+**Input:** the question (1–500 characters); the 8 best Discoveries for it, each with a local id (d1…d8), its text cut to 1,500 characters, its Summary if any, and its Claims, each with its Risk level and latest Verdict (or none). High-risk Claims are sent, marked as High.
+
+**Output**
+```
+{
+  covered: boolean,        // false when the Discoveries sent don't answer the question
+  answer: string,          // 1..1500 characters, in the question's language, with markers like [d2]
+  cited: string[]          // ids of the Discoveries used, from those sent; empty only when covered is false
+}
+```
+
+**Prompt rules:** answer only from the Discoveries sent; never add outside knowledge; when they don't answer the question, set `covered` to false and say so plainly. Mark each statement with the Discovery it comes from. Report Verdicts as the library records them ("your Discovery on X is marked *Some support*"), never as your own judgment. Name High-risk Claims as High risk and say a health professional should be consulted; never give a dose, an amount, a fasting length or a training load (rules 2 and 3), and never recommend doing anything.
+
+**Checks:** every `cited` id and every marker in `answer` is one of the ids sent; every marker is in `cited`; `covered` true needs at least one citation; every dose in `answer` appears in a Discovery sent (the §3.6 dose rule). Any failed check: `invalid_output`, not retried.
+
+**Cost:** about 8 × 600 input tokens and at most 600 output tokens per question; to be measured in development (§5).
+
 ## 4. Reason codes
 
 A failed or skipped step, extraction run, or Evaluation stores one of these codes. The UX spec maps each to user-facing wording.
