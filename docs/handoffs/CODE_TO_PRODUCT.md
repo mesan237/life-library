@@ -114,3 +114,15 @@ Please review:
 - **AI tasks** `suggest_practices` and `assess_practice_risk` in [AI_SPEC.md §3.8–3.9](../AI_SPEC.md), in particular the categories that make a Practice High (medication, fasting, treating a medical condition).
 
 Nothing in M2 is implemented yet.
+
+## 2026-12-13: M3 (Ask and search) decisions and wording, for review
+
+M2 is built and merged. The operator accepted two decision rounds for M3: **P51–P63** in [PRODUCT.md](../PRODUCT.md). The draft M3 spec is [tickets/m3-ask-and-search/spec.md](../tickets/m3-ask-and-search/spec.md); its "Decisions this spec adds" await the operator's approval.
+
+For Product HQ:
+
+- **Scope change:** insights and advanced research move from M3 to M4 (P51), to keep within the AI budget.
+- **No new third party:** embeddings are computed by an open model on the app's own server (P53), measured in [research/m3-embeddings-measurement.md](../research/m3-embeddings-measurement.md). Search by meaning can be switched off on the server; turning it on adds about USD 3 a month of hosting (P56).
+- **Please review the wording** in [UX_SPEC.md §8](../UX_SPEC.md) (Ask My Library messages and the Settings line), and the `ask_library` rules in [AI_SPEC.md §3.10](../AI_SPEC.md): Answers come only from the user's Discoveries, report Verdicts as recorded, name High-risk Claims as such and never give a dose. As with P12, this needs review by someone with a medical or legal background.
+
+Nothing in M3 is implemented yet.

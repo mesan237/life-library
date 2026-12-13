@@ -294,6 +294,43 @@ A **Practices** section after Claims: the Practices made from this Discovery (ti
 
 The services page adds: "Apple, Google and Mozilla push services, only if you turn on reminders. They deliver an encrypted message that contains only how many Habits are left."
 
+## 8. M3: Ask and search
+
+Screens for the [M3 spec](tickets/m3-ask-and-search/spec.md). The principles, accessibility and performance rules of §1 and §6 apply.
+
+### 8.1 Search
+
+The Search screen (§3.9) gains, above the search box:
+
+1. **Ask your library** (§8.2).
+2. The search box and filters, as in §3.9. Results merge word and meaning matches in one list (P58). Word matches keep their highlights; a Discovery found only by meaning shows a small "Close in meaning" label.
+
+When search by meaning is off on the server, the screen looks as in M1, without the label.
+
+### 8.2 Ask your library
+
+- A text box, "Ask your library" (up to 500 characters), with the hint "Answers come only from your own Discoveries." and an **Ask** button. Works as a form post before the JavaScript loads.
+- While it runs: "Reading your library…", refreshed every 3 s.
+- **The Answer**, in an "AI" panel (as the Summary, §4): the question in bold, the Answer text with numbered citations (1, 2…) that link to the Discoveries, then "From your library:" and the cited Discoveries as rows, each with its Claims' Verdict badges and Risk badges. When a cited Claim is Elevated or High, the Not-medical-advice line (§5.3) follows. [Delete].
+- **Earlier questions:** the last 20, newest first, each opening its Answer. [Delete all questions] asks "Delete all your questions and Answers?".
+
+| Situation | Message |
+|---|---|
+| Nothing found | "Nothing in your library matches this question yet." |
+| Not covered (the AI found nothing that answers it) | The Answer says so in its own words, with no citations |
+| AI off | "Ask My Library needs AI, which is turned off. [Turn on in Settings]" |
+| Quota used | "You've used this month's AI budget. Ask My Library is available again on {date}." |
+| Failed | The §4 reason, with [Try again] |
+| A cited Discovery was deleted | "A deleted Discovery" in its place |
+
+### 8.3 Related Discoveries
+
+On the Discovery screen (§3.6), after Claims: **Related Discoveries**, up to 5 rows in the Library row layout. The section is hidden when there are none (P59).
+
+### 8.4 Settings
+
+The AI setting's text (§3.11) adds: "Search by meaning and Related Discoveries keep working, because they run on our own server." Shown only when search by meaning is on.
+
 ## Decisions this document adds (confirmed 2026-12-04)
 
 1. **Navigation:** four items (Library, Capture, Search, Settings); Sources and Categories reached from the Library.
