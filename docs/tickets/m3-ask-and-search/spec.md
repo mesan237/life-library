@@ -1,6 +1,6 @@
 # M3: Ask and search
 
-Status: draft, for the operator's approval
+Status: approved by the operator on 2026-12-13
 
 Vocabulary follows [GLOSSARY.md](../../../GLOSSARY.md). Product decisions are in [PRODUCT.md](../../PRODUCT.md); M3's are P51–P63. ADRs are in [docs/adr/](../../adr/). This spec does not override any of them; the decisions it adds are listed under *Further Notes* for confirmation. Screens and wording are in [UX_SPEC.md](../../UX_SPEC.md) §8, and the new AI task in [AI_SPEC.md](../../AI_SPEC.md) §3.10. The embedding measurement is in [research/m3-embeddings-measurement.md](../../research/m3-embeddings-measurement.md).
 
@@ -169,7 +169,7 @@ Tests check behaviour through public operations, as in M1 and M2.
 
 ## Further Notes
 
-**Decisions this spec adds** (for the operator's confirmation):
+**Decisions this spec adds** (confirmed by the operator on 2026-12-13):
 
 1. **A new Retrieval module** owns embeddings, search by meaning, Related Discoveries and Ask My Library.
 2. **Exact comparison over the user's own embeddings**, no approximate index in M3.
