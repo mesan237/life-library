@@ -4,7 +4,14 @@ import { pruneAuthAttempts, purgeDueAccounts } from "../account";
 import { log } from "../log";
 import { sendDueReminders, type PushSender } from "../notifications";
 import { runRiskCheck, runSuggestions } from "../practice";
-import { embedDiscovery, sweepEmbeddings, type Embedder } from "../retrieval";
+import {
+  embedDiscovery,
+  localQueryEmbedder,
+  runQuestion,
+  sweepEmbeddings,
+  sweepQuestions,
+  type Embedder,
+} from "../retrieval";
 import {
   runEvaluation,
   runExtraction,
@@ -21,17 +28,19 @@ type Job =
   | { runId: string }
   | { practiceId: string }
   | { suggestionSetId: string }
-  | { embeddingDiscoveryId: string };
+  | { embeddingDiscoveryId: string }
+  | { questionId: string };
 
 const STEP_QUEUE = "processing-step";
 /**
  * Jobs are fetched highest priority first. Evaluations search research databases
  * and can be slow, so the rest of the work goes ahead of them:
  * - urgent (10): short work someone is watching (a Practice's risk check,
- *   suggestions), which also has a worker slot of its own, so it never waits for
- *   a slow job to finish;
+ *   suggestions, an Ask My Library question);
  * - processing (5): a new Discovery's steps, its embedding, and a URL's extraction run;
  * - Evaluations (0).
+ * A worker slot of its own takes urgent, then processing jobs, never Evaluations,
+ * so short work never waits for a slow research search to finish.
  */
 const URGENT_PRIORITY = 10;
 const PROCESSING_PRIORITY = 5;
@@ -40,7 +49,8 @@ type JobKind = NonNullable<Parameters<ProcessingQueue["send"]>[1]>["kind"];
 
 /** The pg-boss priority of a job of this kind (see above). */
 export function priorityOf(kind: JobKind): number {
-  if (kind === "risk_check" || kind === "suggestions") return URGENT_PRIORITY;
+  if (kind === "risk_check" || kind === "suggestions" || kind === "question")
+    return URGENT_PRIORITY;
   if (kind === "evaluation") return 0;
   return PROCESSING_PRIORITY;
 }
@@ -70,7 +80,9 @@ export function bossQueue(boss: PgBoss): ProcessingQueue {
                 ? { suggestionSetId: id }
                 : options?.kind === "embedding"
                   ? { embeddingDiscoveryId: id }
-                  : { stepId: id };
+                  : options?.kind === "question"
+                    ? { questionId: id }
+                    : { stepId: id };
       await boss.send(STEP_QUEUE, data, {
         ...(delay > 0 ? { startAfter: delay } : {}),
         priority: priorityOf(options?.kind),
@@ -98,10 +110,11 @@ export async function registerProcessingWorker(
   // Up to 4 jobs at once: each mostly waits on the model provider or a website.
   // Jobs are fetched in priority order, so urgent ones are taken first.
   await boss.work<Job>(STEP_QUEUE, { batchSize: 1, localConcurrency: 4 }, handle);
-  // Plus one slot that only takes urgent jobs.
+  // Plus one slot that never takes an Evaluation: urgent jobs first, then processing
+  // (steps, embeddings, extraction), so they never wait for slow research searches.
   await boss.work<Job>(
     STEP_QUEUE,
-    { batchSize: 1, localConcurrency: 1, minPriority: URGENT_PRIORITY },
+    { batchSize: 1, localConcurrency: 1, minPriority: PROCESSING_PRIORITY },
     handle
   );
 
@@ -119,6 +132,14 @@ export async function registerProcessingWorker(
       const retry = await runRiskCheck(deps, id);
       if (retry)
         await deps.queue.send(id, { delaySeconds: retry.retryInSeconds, kind: "risk_check" });
+      return;
+    }
+    if ("questionId" in job.data) {
+      const id = job.data.questionId;
+      const embedQuery = deps.embedder ? localQueryEmbedder(deps.embedder) : null;
+      const retry = await runQuestion({ ...deps, embedQuery }, id);
+      if (retry)
+        await deps.queue.send(id, { delaySeconds: retry.retryInSeconds, kind: "question" });
       return;
     }
     if ("embeddingDiscoveryId" in job.data) {
@@ -149,6 +170,8 @@ export async function registerProcessingWorker(
     // Embeddings missing or stale, a page of the library at a time (M3, P62).
     const { embedder } = deps;
     if (embedder) await sweepEmbeddings({ ...deps, embedder });
+    // Ask My Library questions whose job was lost (M3).
+    for (const id of await sweepQuestions(deps)) await deps.queue.send(id, { kind: "question" });
     // Accounts whose 14-day deletion grace period is over (ticket 22).
     await purgeDueAccounts(deps);
     // Sign-in and reset attempts older than a day (ticket 03).

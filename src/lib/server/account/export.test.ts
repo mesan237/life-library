@@ -35,6 +35,7 @@ const EXPORTED_TABLES = {
   routines: "routines",
   push_subscriptions: "pushSubscriptions",
   practice_suggestion_sets: "practiceSuggestions",
+  library_questions: "libraryQuestions",
 };
 
 describe("account: data export", () => {

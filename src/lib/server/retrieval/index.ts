@@ -8,3 +8,4 @@ export * from "./embeddings";
 export * from "./search";
 export * from "./endpoint";
 export * from "./related";
+export * from "./ask";

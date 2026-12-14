@@ -20,6 +20,7 @@ import {
   evidence,
   experiments,
   extractionRuns,
+  libraryQuestions,
   notes,
   practices,
   practiceSchedules,
@@ -84,6 +85,7 @@ export async function exportUserData(db: Database, userId: string, now: Date) {
     routineRows,
     subscriptionRows,
     suggestionRows,
+    questionRows,
   ] = await Promise.all([
     db
       .select({
@@ -340,6 +342,19 @@ export async function exportUserData(db: Database, userId: string, now: Date) {
       .from(practiceSuggestionSets)
       .where(eq(practiceSuggestionSets.userId, userId))
       .orderBy(asc(practiceSuggestionSets.createdAt)),
+    db
+      .select({
+        id: libraryQuestions.id,
+        question: libraryQuestions.question,
+        status: libraryQuestions.status,
+        answer: libraryQuestions.answer,
+        citedDiscoveryIds: libraryQuestions.citedIds,
+        covered: libraryQuestions.covered,
+        createdAt: libraryQuestions.createdAt,
+      })
+      .from(libraryQuestions)
+      .where(eq(libraryQuestions.userId, userId))
+      .orderBy(asc(libraryQuestions.createdAt), asc(libraryQuestions.id)),
   ]);
 
   const schedulesByPractice = new Map<string, Array<{ weekdays: number[]; validFrom: string }>>();
@@ -402,6 +417,8 @@ export async function exportUserData(db: Database, userId: string, now: Date) {
     pushSubscriptions: subscriptionRows,
     /** The latest AI Practice suggestions per Discovery (weekdays ISO, null for an Action). */
     practiceSuggestions: suggestionRows,
+    /** M3: Ask My Library questions and Answers; [1], [2]… in an Answer are its cited Discoveries, in order. */
+    libraryQuestions: questionRows,
     aiUsage: {
       byMonth: usageRows.map((row) => ({ ...row, costUsd: Number(row.costUsd) })),
     },

@@ -111,6 +111,49 @@ export async function closestDiscoveries(
 }
 
 /**
+ * The user's Discoveries for a query, best first, by words and meaning merged
+ * (reciprocal rank fusion), or by words only when `embedQuery` is null or fails.
+ */
+export async function rankDiscoveries(
+  { db, embedQuery }: { db: Database; embedQuery: QueryEmbedder | null },
+  userId: string,
+  query: string,
+  options: { filters?: SearchFilters; anyWord?: boolean } = {}
+): Promise<{ ids: string[]; wordMatches: Set<string>; byMeaning: boolean }> {
+  const filters = options.filters ?? {};
+  const vector = embedQuery ? await embedQuery(query) : null;
+  const [words, among] = await Promise.all([
+    rankWordMatches({ db }, userId, {
+      query,
+      filters,
+      limit: MERGE_LIMITS.words,
+      anyWord: options.anyWord ?? false,
+    }),
+    vector ? filteredDiscoveryIds({ db }, userId, filters) : Promise.resolve(null),
+  ]);
+  const meaning = vector
+    ? await closestDiscoveries(db, userId, vector, {
+        limit: MERGE_LIMITS.meaning,
+        threshold: SIMILARITY_THRESHOLDS.search,
+        among,
+      })
+    : [];
+  // Reciprocal rank fusion: a Discovery high in either list comes first.
+  const score = new Map<string, number>();
+  const add = (ids: string[]) => {
+    for (const [rank, id] of ids.entries())
+      score.set(id, (score.get(id) ?? 0) + 1 / (RRF_K + rank + 1));
+  };
+  add(words);
+  add(meaning.map((match) => match.id));
+  return {
+    ids: [...score.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id),
+    wordMatches: new Set(words),
+    byMeaning: vector !== null,
+  };
+}
+
+/**
  * Searches the user's Discoveries by words and meaning, in one list (P58). With
  * no keywords, no embedder, or no embedding in time, it is the M1 word search.
  */
@@ -131,30 +174,10 @@ export async function searchLibrary(
     };
   };
   if (!query || !embedQuery) return wordsOnly();
-  const vector = await embedQuery(query);
-  if (!vector) return wordsOnly();
-
-  const [words, among] = await Promise.all([
-    rankWordMatches({ db }, userId, { query, filters, limit: MERGE_LIMITS.words }),
-    filteredDiscoveryIds({ db }, userId, filters),
-  ]);
-  const meaning = await closestDiscoveries(db, userId, vector, {
-    limit: MERGE_LIMITS.meaning,
-    threshold: SIMILARITY_THRESHOLDS.search,
-    among,
-  });
-
-  // Reciprocal rank fusion: a Discovery high in either list comes first.
-  const score = new Map<string, number>();
-  const add = (ids: string[]) => {
-    for (const [rank, id] of ids.entries())
-      score.set(id, (score.get(id) ?? 0) + 1 / (RRF_K + rank + 1));
-  };
-  add(words);
-  add(meaning.map((match) => match.id));
-  const merged = [...score.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id);
-
-  const wordSet = new Set(words);
+  const ranked = await rankDiscoveries({ db, embedQuery }, userId, query, { filters });
+  if (!ranked.byMeaning) return wordsOnly();
+  const merged = ranked.ids;
+  const wordSet = ranked.wordMatches;
   const ids = merged.slice(page * SEARCH_PAGE_SIZE, (page + 1) * SEARCH_PAGE_SIZE);
   const rows = await searchResultsFor({ db }, userId, ids, query);
   return {

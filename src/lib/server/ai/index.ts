@@ -65,6 +65,13 @@ export {
   type Suggestion,
   type SuggestPracticesInput,
 } from "./tasks/suggest-practices";
+export {
+  askLibrary,
+  MARKER,
+  type AskDiscovery,
+  type AskLibraryInput,
+  type LibraryAnswer,
+} from "./tasks/ask-library";
 export { contentBlock, type Language, type TaskDefinition, type UserContext } from "./task";
 
 /** Reason codes the gateway returns (AI spec §4). */

@@ -957,3 +957,45 @@ export const embeddingSweep = pgTable("embedding_sweep", {
   afterId: text(),
   updatedAt: timestamp({ withTimezone: true }).notNull(),
 });
+
+/**
+ * A question asked with Ask My Library and its Answer (M3, P52, P61), run in the
+ * worker like a processing step. The last 20 per user are kept.
+ */
+export const libraryQuestions = pgTable(
+  "library_questions",
+  {
+    id: text().primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    question: text().notNull(),
+    status: text({ enum: STEP_STATUSES }).notNull().default("pending"),
+    /** Why it failed or was skipped, or why its last attempt failed (AI spec §4). */
+    reason: text(),
+    retries: integer().notNull().default(0),
+    nextAttemptAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    promptVersion: text(),
+    /** The Answer, its citation markers numbered [1], [2]… in the order of `citedIds`. */
+    answer: text(),
+    /** The Discoveries the Answer cites, in citation order; they may since have been deleted. */
+    citedIds: jsonb().$type<string[]>(),
+    /** False when the library doesn't cover the question. */
+    covered: boolean(),
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+    updatedAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (table) => [
+    index().on(table.userId, table.createdAt),
+    index().on(table.status, table.nextAttemptAt),
+    check(
+      "library_questions_status_check",
+      sql`${table.status} in ('pending', 'running', 'completed', 'failed', 'skipped')`
+    ),
+    check("library_questions_question_check", sql`length(${table.question}) between 1 and 500`),
+    check(
+      "library_questions_answer_check",
+      sql`${table.answer} is null or length(${table.answer}) <= 2000`
+    ),
+  ]
+);
