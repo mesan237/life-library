@@ -30,6 +30,9 @@ kill_timeout = "30s"
   AI_GLOBAL_MONTHLY_CAP_USD = "8"
   # Daily reminders: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT are Fly
   # secrets (RUNBOOK, step 6), set together so the pair stays matched.
+  # Search by meaning (M3, P56): "off" keeps hosting at its M1–M2 cost. To turn it
+  # on, set "on" here and give the worker 1gb below, in the same deploy (RUNBOOK).
+  EMBEDDINGS = "off"
 
 [processes]
   web = "node build"
@@ -52,6 +55,13 @@ kill_timeout = "30s"
     grace_period = "15s"
 
 [[vm]]
-  processes = ["web", "worker"]
+  processes = ["web"]
+  size = "shared-cpu-1x"
+  memory = "512mb"
+
+# The worker holds the embedding model when EMBEDDINGS is "on": about 500 MB on its
+# own, so it needs "1gb" then (research/m3-embeddings-measurement.md).
+[[vm]]
+  processes = ["worker"]
   size = "shared-cpu-1x"
   memory = "512mb"

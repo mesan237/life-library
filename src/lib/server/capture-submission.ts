@@ -41,6 +41,8 @@ export type CaptureSubmissionDependencies = {
   library: LibraryDependencies;
   clock: Clock;
   queue: ProcessingQueue;
+  /** Search by meaning is on (M3, P56): a new Discovery also queues its embedding. */
+  embeddings?: boolean | undefined;
 };
 
 export type CaptureSubmissionResult =
@@ -81,7 +83,7 @@ function logQueueFailure(error: unknown) {
  * again stores nothing new and returns the same place.
  */
 export async function submitCapture(
-  { library, clock, queue }: CaptureSubmissionDependencies,
+  { library, clock, queue, embeddings }: CaptureSubmissionDependencies,
   userId: string,
   fields: CaptureFields
 ): Promise<CaptureSubmissionResult> {
@@ -118,9 +120,11 @@ export async function submitCapture(
   if (!result.ok) return failure(result.reason);
   if (result.created && result.discoveryId) {
     // The Discovery is saved; if queuing fails, the worker's sweep queues it later.
-    await queueDiscovery({ db: library.db, clock, queue }, userId, result.discoveryId).catch(
-      logQueueFailure
-    );
+    await queueDiscovery(
+      { db: library.db, clock, queue, embeddings },
+      userId,
+      result.discoveryId
+    ).catch(logQueueFailure);
   }
   // A replayed capture whose Discovery was deleted since: nothing to show.
   if (result.discoveryId === null) return { ok: true, location: "/library" };

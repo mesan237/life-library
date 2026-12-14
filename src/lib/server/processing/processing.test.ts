@@ -166,6 +166,20 @@ describe("processing", () => {
       expect(usage?.costUsd).toBeCloseTo(0.00002, 10);
     });
 
+    it("queues the Discovery's embedding once its Summary is saved, when search by meaning is on", async () => {
+      const userId = await createTestUser(database.db);
+      const { discoveryId, steps } = await capture(userId, "Sleep in a dark, cool room.");
+      model.script("summarize", { output: { summary: SUMMARY } });
+      expect(await runStep({ ...deps, embeddings: true }, steps.summary)).toBeNull();
+      expect(queue.take()).toEqual([{ stepId: discoveryId, delaySeconds: 0, kind: "embedding" }]);
+
+      // Off: no embedding job.
+      const other = await capture(userId, "Keep the bedroom dark.");
+      model.script("summarize", { output: { summary: SUMMARY } });
+      await runStep(deps, other.steps.summary);
+      expect(queue.take()).toEqual([]);
+    });
+
     it("asks for the Summary in the user's preferred language", async () => {
       const userId = await createTestUser(database.db);
       await updateSettings(database.db, userId, { aiEnabled: true, preferredLanguage: "fr" });

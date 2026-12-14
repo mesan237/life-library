@@ -39,16 +39,22 @@ export async function connectDatabase(
   pglite?: PGlite;
 }> {
   if (url.startsWith("pglite:")) {
-    const [{ PGlite }, { unaccent }, { drizzle: drizzlePglite }, { migrate: migratePglite }] =
-      await Promise.all([
-        import("@electric-sql/pglite"),
-        import("@electric-sql/pglite/contrib/unaccent"),
-        import("drizzle-orm/pglite"),
-        import("drizzle-orm/pglite/migrator"),
-      ]);
+    const [
+      { PGlite },
+      { unaccent },
+      { vector },
+      { drizzle: drizzlePglite },
+      { migrate: migratePglite },
+    ] = await Promise.all([
+      import("@electric-sql/pglite"),
+      import("@electric-sql/pglite/contrib/unaccent"),
+      import("@electric-sql/pglite-pgvector"),
+      import("drizzle-orm/pglite"),
+      import("drizzle-orm/pglite/migrator"),
+    ]);
     const folder = url.slice("pglite:".length);
     mkdirSync(folder, { recursive: true });
-    const client = new PGlite(folder, { extensions: { unaccent } });
+    const client = new PGlite(folder, { extensions: { unaccent, vector } });
     const db = drizzlePglite(client, { schema, casing: "snake_case" });
     await migratePglite(db, { migrationsFolder: MIGRATIONS_FOLDER });
     return { db, close: () => client.close(), pglite: client };

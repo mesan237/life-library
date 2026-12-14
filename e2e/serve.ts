@@ -37,6 +37,7 @@ const server = spawn(process.execPath, ["build"], {
     BETTER_AUTH_SECRET: "e2e-only-secret-not-used-anywhere-else-0000",
     AI_MODEL: "fake:echo",
     TEST_CLOCK: "1",
+    EMBEDDINGS: "fake",
     VAPID_PUBLIC_KEY: vapid.publicKey,
     VAPID_PRIVATE_KEY: vapid.privateKey,
     VAPID_SUBJECT: "mailto:e2e@example.com",

@@ -6,6 +6,11 @@ import { createEvidenceSearch } from "../lib/server/evaluation";
 import { createHttpFetcher } from "../lib/server/fetcher";
 import { log } from "../lib/server/log";
 import { createWebPushSender, parsePushConfig } from "../lib/server/notifications";
+import {
+  createLocalEmbedder,
+  createWordEmbedder,
+  parseEmbeddingsSetting,
+} from "../lib/server/retrieval";
 import { bossQueue, registerProcessingWorker } from "../lib/server/processing/queue";
 import { startWorker } from "./start-worker";
 
@@ -49,6 +54,16 @@ const pushConfig = parsePushConfig({
   subject: process.env["VAPID_SUBJECT"],
 });
 
+// Search by meaning (M3, P56): the model loads once, about 500 MB of memory.
+const embeddingsSetting = parseEmbeddingsSetting(process.env["EMBEDDINGS"]);
+const embedder =
+  embeddingsSetting === "on"
+    ? await createLocalEmbedder(process.env["EMBEDDINGS_MODEL_DIR"] ?? "models")
+    : embeddingsSetting === "fake"
+      ? createWordEmbedder()
+      : undefined;
+log.info("retrieval.embeddings", { setting: embeddingsSetting });
+
 const { db, close } = await connectDatabase(connectionString, {
   maxConnections: CONNECTION_LIMITS.worker.db,
 });
@@ -66,6 +81,8 @@ await registerProcessingWorker(boss, {
   fetcher: createHttpFetcher(),
   queue: bossQueue(boss),
   push: pushConfig ? createWebPushSender(pushConfig) : undefined,
+  embeddings: embeddingsSetting !== "off",
+  embedder,
 });
 
 async function shutdown(signal: string) {

@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import {
   accounts,
   aiUsage,
+  discoveryEmbeddings,
   evaluations,
   evidence,
   practiceSuggestionSets,
@@ -117,6 +118,14 @@ export async function seedLibrary(
     providerId: "credential",
     password: `${marker}-PASSWORD-HASH`,
     accessToken: `${marker}-ACCESS-TOKEN`,
+  });
+  await db.insert(discoveryEmbeddings).values({
+    discoveryId,
+    userId,
+    embedding: Array.from({ length: 384 }, (_, index) => (index === 0 ? 1 : 0)),
+    textHash: `${marker}-hash`,
+    model: "test",
+    updatedAt: clock.now(),
   });
   await db.insert(practiceSuggestionSets).values({
     id: randomUUID(),
