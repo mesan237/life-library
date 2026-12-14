@@ -22,6 +22,8 @@ import {
   VAPID_SUBJECT,
   EMBEDDINGS,
   EMBEDDINGS_MODEL_DIR,
+  EMBEDDINGS_SECRET,
+  EMBEDDINGS_URL,
 } from "$app/env/private";
 import { redirect } from "@sveltejs/kit";
 import { sveltekitCookies } from "better-auth/svelte-kit";
@@ -36,7 +38,14 @@ import type { LibraryDependencies } from "./library";
 import { log } from "./log";
 import { createResendMailer, logOnlyMailer, type Mailer } from "./mailer";
 import { createWebPushSender, parsePushConfig } from "./notifications";
-import { createLocalEmbedder, createWordEmbedder, parseEmbeddingsSetting } from "./retrieval";
+import {
+  createLocalEmbedder,
+  createWordEmbedder,
+  localQueryEmbedder,
+  parseEmbeddingsSetting,
+  remoteQueryEmbedder,
+  type QueryEmbedder,
+} from "./retrieval";
 import { createExtractionRun, createSteps, type ProcessingQueue } from "./processing";
 import { bossQueue, createProcessingQueues, registerProcessingWorker } from "./processing/queue";
 
@@ -57,6 +66,8 @@ type App = {
   googleEnabled: boolean;
   /** Search by meaning is on (P56): new Discoveries queue an embedding job. */
   embeddings: boolean;
+  /** Embeds a search's words, or null when search by meaning is off (words only). */
+  embedQuery: QueryEmbedder | null;
   /** The VAPID public key browsers subscribe with; null when reminders aren't set up. */
   vapidPublicKey: string | null;
   /** Library dependencies wired so each new Discovery gets its processing steps. */
@@ -101,7 +112,7 @@ async function startQueue(
   clock: Clock,
   limits: AiLimits,
   pglite: Parameters<typeof fromPglite>[0] | undefined
-) {
+): Promise<{ queue: ProcessingQueue; embedQuery: QueryEmbedder | null }> {
   const boss = pglite
     ? new PgBoss({ db: fromPglite(pglite) })
     : new PgBoss({
@@ -133,6 +144,13 @@ async function startQueue(
       ncbiApiKey: NCBI_API_KEY,
     });
     const fetcher = createHttpFetcher();
+    // With PGlite the web process is also the worker, so it holds the model.
+    const embedder =
+      embeddingsSetting === "on"
+        ? await createLocalEmbedder(EMBEDDINGS_MODEL_DIR ?? "models")
+        : embeddingsSetting === "fake"
+          ? createWordEmbedder()
+          : undefined;
     await registerProcessingWorker(boss, {
       db,
       clock,
@@ -143,19 +161,30 @@ async function startQueue(
       search,
       fetcher,
       push: pushConfig ? createWebPushSender(pushConfig) : undefined,
-      // With PGlite the web process is also the worker, so it holds the model.
       embeddings: embeddingsSetting !== "off",
-      embedder:
-        embeddingsSetting === "on"
-          ? await createLocalEmbedder(EMBEDDINGS_MODEL_DIR ?? "models")
-          : embeddingsSetting === "fake"
-            ? createWordEmbedder()
-            : undefined,
+      embedder,
     });
-  } else {
-    await createProcessingQueues(boss);
+    return { queue, embedQuery: embedder ? localQueryEmbedder(embedder) : null };
   }
-  return queue;
+  await createProcessingQueues(boss);
+  return { queue, embedQuery: remoteEmbedQuery() };
+}
+
+/**
+ * With real Postgres, the worker holds the model and the web app asks it for a
+ * search's embedding over Fly's private network (P56, spec decision 4).
+ */
+function remoteEmbedQuery(): QueryEmbedder | null {
+  if (embeddingsSetting === "off") return null;
+  const appName = process.env["FLY_APP_NAME"];
+  const url =
+    EMBEDDINGS_URL ??
+    (appName ? `http://worker.process.${appName}.internal:8081` : "http://127.0.0.1:8081");
+  if (!EMBEDDINGS_SECRET) {
+    log.warn("retrieval.embeddings_secret_missing");
+    return null;
+  }
+  return remoteQueryEmbedder({ url, secret: EMBEDDINGS_SECRET });
 }
 
 export function getApp(): Promise<App> {
@@ -187,7 +216,7 @@ export function getApp(): Promise<App> {
       userMonthlyBudgetUsd: AI_USER_MONTHLY_BUDGET_USD,
       globalMonthlyCapUsd: AI_GLOBAL_MONTHLY_CAP_USD,
     });
-    const queue = await startQueue(db, clock, limits, pglite);
+    const { queue, embedQuery } = await startQueue(db, clock, limits, pglite);
     const library: LibraryDependencies = {
       db,
       clock,
@@ -207,6 +236,7 @@ export function getApp(): Promise<App> {
       mailer,
       googleEnabled: google !== undefined,
       embeddings: embeddingsSetting !== "off",
+      embedQuery,
       vapidPublicKey: pushConfig?.publicKey ?? null,
     };
   })().catch(async (error: unknown) => {

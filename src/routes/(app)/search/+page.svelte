@@ -151,6 +151,10 @@
                 <span aria-hidden="true">·</span>
               {/if}
               <LocalDate date={result.createdAt} />
+              {#if result.closeInMeaning}
+                <span aria-hidden="true">·</span>
+                <span class="meaning">Close in meaning</span>
+              {/if}
             </span>
           </a>
         </li>
@@ -263,6 +267,9 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.35rem;
+  }
+  .meaning {
+    font-style: italic;
   }
   .source {
     overflow-wrap: anywhere;

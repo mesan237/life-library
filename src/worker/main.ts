@@ -10,6 +10,7 @@ import {
   createLocalEmbedder,
   createWordEmbedder,
   parseEmbeddingsSetting,
+  startEmbeddingEndpoint,
 } from "../lib/server/retrieval";
 import { bossQueue, registerProcessingWorker } from "../lib/server/processing/queue";
 import { startWorker } from "./start-worker";
@@ -63,6 +64,17 @@ const embedder =
       ? createWordEmbedder()
       : undefined;
 log.info("retrieval.embeddings", { setting: embeddingsSetting });
+
+// The web app asks for a search's embedding here, over Fly's private network only (P56).
+const embeddingsSecret = process.env["EMBEDDINGS_SECRET"];
+if (embedder && embeddingsSecret)
+  await startEmbeddingEndpoint({
+    embedder,
+    secret: embeddingsSecret,
+    host: process.env["FLY_APP_NAME"] ? "fly-local-6pn" : "127.0.0.1",
+    port: Number(process.env["EMBEDDINGS_PORT"] ?? "8081"),
+  });
+else if (embedder) log.warn("retrieval.embeddings_secret_missing");
 
 const { db, close } = await connectDatabase(connectionString, {
   maxConnections: CONNECTION_LIMITS.worker.db,

@@ -16,7 +16,7 @@ import type { Actions, PageServerLoad } from "./$types";
 
 export const load: PageServerLoad = async ({ locals, url }) => {
   const user = requireUser(locals);
-  const { db, clock, limits, vapidPublicKey } = await getApp();
+  const { db, clock, limits, vapidPublicKey, embeddings } = await getApp();
   const settings = await getSettings(db, user.id);
   if (!settings) error(404, "Account not found");
   const quota = await getQuotaStatus({ db, clock, limits }, user.id);
@@ -28,6 +28,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
     timeZones: TIME_ZONES,
     limitRange: EXPERIMENT_LIMIT,
     vapidPublicKey,
+    searchByMeaning: embeddings,
     quota,
     saved: url.searchParams.has("saved"),
   };

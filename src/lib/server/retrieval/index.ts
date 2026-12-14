@@ -5,3 +5,5 @@
 // (ARCHITECTURE, principle 1).
 export * from "./embedder";
 export * from "./embeddings";
+export * from "./search";
+export * from "./endpoint";

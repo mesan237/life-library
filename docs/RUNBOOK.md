@@ -150,10 +150,12 @@ Search by meaning, Related Discoveries and the way Ask My Library finds Discover
 
 **To turn it on**, in one deploy:
 
-1. In `fly.toml`, set `EMBEDDINGS = "on"` under `[env]`, and the worker's `[[vm]]` memory to `"1gb"` (about USD 3 a month more). The web Machine stays at 512 MB.
-2. `fly deploy`. The image already holds the model files, pinned and checked by `scripts/fetch-model.mjs`.
-3. `fly logs -a life-library`: the worker logs `retrieval.embeddings` with `setting: "on"`, then `retrieval.embeddings_swept` every two minutes while it embeds the existing library, up to 50 Discoveries a run.
-4. `fly machine status` for the worker: memory stays under 1 GB. **(first run: check)** how long the existing library takes, and the time per Discovery on the shared CPU.
+1. Set the secret the web app sends to the worker's embedding endpoint: `fly secrets set -a life-library --stage EMBEDDINGS_SECRET="$(openssl rand -base64 48)"`.
+2. In `fly.toml`, set `EMBEDDINGS = "on"` under `[env]`, and the worker's `[[vm]]` memory to `"1gb"` (about USD 3 a month more). The web Machine stays at 512 MB.
+3. `fly deploy`. The image already holds the model files, pinned and checked by `scripts/fetch-model.mjs`.
+4. `fly logs -a life-library`: the worker logs `retrieval.embeddings` with `setting: "on"` and `retrieval.endpoint_listening`, then `retrieval.embeddings_swept` every two minutes while it embeds the existing library, up to 50 Discoveries a run.
+5. Search for something: the worker logs `retrieval.endpoint_embedded`. If the web app logs `retrieval.query_embedding_failed` instead, it can't reach the worker at `http://worker.process.life-library.internal:8081` (**first run: check**); search still works, by words only. `EMBEDDINGS_URL` overrides the address.
+6. `fly machine status` for the worker: memory stays under 1 GB. **(first run: check)** how long the existing library takes, and the time per Discovery on the shared CPU.
 
 **To turn it off**, set `EMBEDDINGS = "off"` and the worker back to `"512mb"`, then deploy. The embeddings stay in the database and are used again if it is turned back on; a Discovery whose text changed meanwhile is caught by the sweep.
 
@@ -184,6 +186,9 @@ Events that need attention:
 | `reminder.send_failed` | A push service refused or didn't answer, with its HTTP status or error class. Not retried that day |
 | `reminder.disabled` | The VAPID keys aren't set, so no reminder is sent |
 | `retrieval.embeddings` | At worker start: whether search by meaning is `off`, `on` or `fake` |
+| `retrieval.endpoint_listening`, `retrieval.endpoint_embedded` | The worker's embedding endpoint started; it embedded a search's words (count and time only) |
+| `retrieval.query_embedding_failed` | The web app didn't get a search's embedding in 2 seconds (HTTP status or error class); that search used words only |
+| `retrieval.embeddings_secret_missing` | `EMBEDDINGS` is "on" but `EMBEDDINGS_SECRET` isn't set: search uses words only |
 | `retrieval.embeddings_swept` | The sweep embedded Discoveries whose embedding was missing or stale: how many it checked and saved |
 | `account.purge_failed` | An account past its grace period couldn't be deleted. The next sweep retries it |
 | `mail.send_failed` | Resend refused or didn't answer (`status` or `category` says which). Check the API key and the domain in Resend |
