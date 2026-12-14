@@ -184,7 +184,9 @@
         </form>
       </div>
     {:else}
-      <p><a class="danger-link" href={resolve("/(app)/search?deleteAll")}>Delete all questions…</a></p>
+      <p>
+        <a class="danger-link" href={resolve("/(app)/search?deleteAll")}>Delete all questions…</a>
+      </p>
     {/if}
   {/if}
 </section>
