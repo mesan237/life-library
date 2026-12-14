@@ -21,6 +21,7 @@ import { getSettings } from "#lib/server/account/index.ts";
 import { getQuotaStatus, nextMonthStart } from "#lib/server/ai/index.ts";
 import { latestEvaluations, latestVerdicts } from "#lib/server/evaluation/index.ts";
 import { getProcessing, retryStep } from "#lib/server/processing/index.ts";
+import { relatedDiscoveries } from "#lib/server/retrieval/index.ts";
 import {
   practicesOfDiscovery,
   requestSuggestions,
@@ -45,7 +46,7 @@ export const load: PageServerLoad = async ({ locals, params, url, depends }) => 
   // The page polls this while processing runs (UX spec §4).
   depends("app:processing");
   const user = requireUser(locals);
-  const { db, clock, limits } = await getApp();
+  const { db, clock, limits, embeddings } = await getApp();
   const discovery = await getDiscovery({ db }, user.id, params.id);
   if (!discovery) error(404, "Discovery not found");
   const [settings, quota] = await Promise.all([
@@ -73,6 +74,8 @@ export const load: PageServerLoad = async ({ locals, params, url, depends }) => 
     ),
     practices: await practicesOfDiscovery({ db }, user.id, discovery.id),
     suggestions: await suggestionsOf({ db }, user.id, discovery.id),
+    // Hidden when search by meaning is off (P59, UX spec §8.3).
+    related: embeddings ? await relatedDiscoveries({ db }, user.id, discovery.id) : [],
     // "Suggest Practices" is hidden, with the reason, when AI is off or the quota is used up.
     suggestBlocked: !settings?.aiEnabled
       ? ("ai_off" as const)
