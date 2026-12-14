@@ -39,3 +39,6 @@ build/
 /e2e/.state
 /test-results
 /playwright-report
+
+# The embedding model (M3), fetched by npm run model:fetch
+/models/

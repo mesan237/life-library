@@ -23,6 +23,7 @@ import {
   routines,
   pushSubscriptions,
   practiceSuggestionSets,
+  discoveryEmbeddings,
   invitations,
   notes,
   processingSteps,
@@ -84,6 +85,7 @@ const OWNED = {
   routines,
   push_subscriptions: pushSubscriptions,
   practice_suggestion_sets: practiceSuggestionSets,
+  discovery_embeddings: discoveryEmbeddings,
 };
 
 describe("account: deletion", () => {

@@ -39,6 +39,8 @@ export const EXPORT_FORMAT_VERSION = 1;
 export const EXPORT_EXCLUDED_TABLES = {
   sessions: "sign-in session tokens",
   accounts: "password hashes and OAuth tokens (only the sign-in methods are exported)",
+  discovery_embeddings:
+    "embeddings, derived from Discovery text already in the export, so they can be recomputed (M3 spec decision 7)",
 } as const;
 
 export async function exportUserData(db: Database, userId: string, now: Date) {

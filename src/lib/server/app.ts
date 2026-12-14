@@ -20,6 +20,8 @@ import {
   VAPID_PRIVATE_KEY,
   VAPID_PUBLIC_KEY,
   VAPID_SUBJECT,
+  EMBEDDINGS,
+  EMBEDDINGS_MODEL_DIR,
 } from "$app/env/private";
 import { redirect } from "@sveltejs/kit";
 import { sveltekitCookies } from "better-auth/svelte-kit";
@@ -34,6 +36,7 @@ import type { LibraryDependencies } from "./library";
 import { log } from "./log";
 import { createResendMailer, logOnlyMailer, type Mailer } from "./mailer";
 import { createWebPushSender, parsePushConfig } from "./notifications";
+import { createLocalEmbedder, createWordEmbedder, parseEmbeddingsSetting } from "./retrieval";
 import { createExtractionRun, createSteps, type ProcessingQueue } from "./processing";
 import { bossQueue, createProcessingQueues, registerProcessingWorker } from "./processing/queue";
 
@@ -52,6 +55,8 @@ type App = {
   mailer: Mailer;
   /** Whether "Continue with Google" is offered (GOOGLE_CLIENT_ID and _SECRET set). */
   googleEnabled: boolean;
+  /** Search by meaning is on (P56): new Discoveries queue an embedding job. */
+  embeddings: boolean;
   /** The VAPID public key browsers subscribe with; null when reminders aren't set up. */
   vapidPublicKey: string | null;
   /** Library dependencies wired so each new Discovery gets its processing steps. */
@@ -59,6 +64,8 @@ type App = {
 };
 
 let app: Promise<App> | undefined;
+
+const embeddingsSetting = parseEmbeddingsSetting(EMBEDDINGS);
 
 const pushConfig = parsePushConfig({
   publicKey: VAPID_PUBLIC_KEY,
@@ -136,6 +143,14 @@ async function startQueue(
       search,
       fetcher,
       push: pushConfig ? createWebPushSender(pushConfig) : undefined,
+      // With PGlite the web process is also the worker, so it holds the model.
+      embeddings: embeddingsSetting !== "off",
+      embedder:
+        embeddingsSetting === "on"
+          ? await createLocalEmbedder(EMBEDDINGS_MODEL_DIR ?? "models")
+          : embeddingsSetting === "fake"
+            ? createWordEmbedder()
+            : undefined,
     });
   } else {
     await createProcessingQueues(boss);
@@ -191,6 +206,7 @@ export function getApp(): Promise<App> {
       library,
       mailer,
       googleEnabled: google !== undefined,
+      embeddings: embeddingsSetting !== "off",
       vapidPublicKey: pushConfig?.publicKey ?? null,
     };
   })().catch(async (error: unknown) => {

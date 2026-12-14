@@ -83,6 +83,16 @@ export const variables = defineEnvVars({
       'Web push: how push services can reach the operator, "mailto:you@your-domain" or an https URL',
     schema: z.string().optional(),
   },
+  EMBEDDINGS: {
+    description:
+      'Search by meaning, Related Discoveries and Ask My Library\'s search (M3, P56): "off" (the default; hosting costs stay as in M1–M2), "on" (the worker computes embeddings with the model built into the app, and needs 1 GB of memory), or "fake" (a stand-in for tests and Playwright)',
+    schema: z.enum(["off", "on", "fake"]).optional(),
+  },
+  EMBEDDINGS_MODEL_DIR: {
+    description:
+      'Where the model files are, with EMBEDDINGS=on: the folder that holds "Xenova/multilingual-e5-small". Default "models", filled by npm run model:fetch',
+    schema: z.string().optional(),
+  },
   TEST_CLOCK: {
     description:
       'End-to-end tests only: "1" lets POST /api/test/clock move the signed-in user\'s clock forward for Practices. Never set it in production',

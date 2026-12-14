@@ -2,7 +2,7 @@
 // (later) search. It owns everything the user entered.
 // Every operation takes the acting user's id and only ever touches that user's rows.
 import { randomUUID } from "node:crypto";
-import { and, asc, count, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, lt, or, sql } from "drizzle-orm";
 import * as z from "zod";
 import type { Clock } from "../clock";
 import type { Database } from "../db";
@@ -645,4 +645,36 @@ export async function claimRisksOf(
   for (const { discoveryId, ...claim } of rows)
     byDiscovery.set(discoveryId, [...(byDiscovery.get(discoveryId) ?? []), claim]);
   return byDiscovery;
+}
+
+/** What an embedding is computed from (M3, P57): a Discovery's owner, text and Summary. */
+export type EmbeddingInput = { id: string; userId: string; text: string; summary: string | null };
+
+/**
+ * For the worker, across users: the embedding inputs of the Discoveries given by
+ * id, or of the next `limit` Discoveries after `afterId` in id order (the
+ * Retrieval sweep walks the whole library this way, a page at a time).
+ */
+export async function embeddingInputs(
+  { db }: Pick<LibraryDependencies, "db">,
+  select: { ids: string[] } | { afterId: string | null; limit: number }
+): Promise<EmbeddingInput[]> {
+  const query = db
+    .select({
+      id: discoveries.id,
+      userId: discoveries.userId,
+      // A Discovery shows its AI text when it has one, otherwise its Capture's text.
+      text: sql<string>`coalesce(${discoveries.aiText}, ${captures.text}, '')`,
+      summary: discoveries.summary,
+    })
+    .from(discoveries)
+    .innerJoin(captures, eq(discoveries.captureId, captures.id));
+  if ("ids" in select) {
+    if (select.ids.length === 0) return [];
+    return query.where(inArray(discoveries.id, select.ids));
+  }
+  return query
+    .where(select.afterId ? gt(discoveries.id, select.afterId) : undefined)
+    .orderBy(asc(discoveries.id))
+    .limit(select.limit);
 }

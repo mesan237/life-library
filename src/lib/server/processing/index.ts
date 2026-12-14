@@ -66,13 +66,15 @@ export type ProcessingQueue = {
     id: string,
     options?: {
       delaySeconds?: number;
-      kind?: "step" | "evaluation" | "extraction" | "risk_check" | "suggestions";
+      kind?: "step" | "evaluation" | "extraction" | "risk_check" | "suggestions" | "embedding";
     }
   ): Promise<void>;
 };
 
 export type ProcessingDependencies = GatewayDependencies & {
   queue: ProcessingQueue;
+  /** Search by meaning is on (M3, P56): new Discoveries and saved Summaries queue an embedding job. */
+  embeddings?: boolean | undefined;
   search: EvidenceSearch;
   fetcher: ContentFetcher;
 };
@@ -189,7 +191,12 @@ export async function createSteps(
 
 /** Queues a job for each pending step of one of the user's Discoveries that is due. */
 export async function queueDiscovery(
-  { db, clock, queue }: Pick<ProcessingDependencies, "db" | "clock" | "queue">,
+  {
+    db,
+    clock,
+    queue,
+    embeddings,
+  }: Pick<ProcessingDependencies, "db" | "clock" | "queue" | "embeddings">,
   userId: string,
   discoveryId: string
 ): Promise<void> {
@@ -205,6 +212,7 @@ export async function queueDiscovery(
       )
     );
   for (const step of steps) await queue.send(step.id);
+  if (embeddings) await queue.send(discoveryId, { kind: "embedding" });
 }
 
 /**
@@ -256,6 +264,9 @@ export async function runStep(
     });
     log.info("processing.step_completed", { step: step.kind });
     for (const id of evaluationIds) await deps.queue.send(id, { kind: "evaluation" });
+    // The embedding reads the Summary too (P57).
+    if (step.kind === "summary" && deps.embeddings)
+      await deps.queue.send(step.discoveryId, { kind: "embedding" });
     return null;
   }
 

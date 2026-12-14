@@ -4,6 +4,7 @@ import { pruneAuthAttempts, purgeDueAccounts } from "../account";
 import { log } from "../log";
 import { sendDueReminders, type PushSender } from "../notifications";
 import { runRiskCheck, runSuggestions } from "../practice";
+import { embedDiscovery, sweepEmbeddings, type Embedder } from "../retrieval";
 import {
   runEvaluation,
   runExtraction,
@@ -19,7 +20,8 @@ type Job =
   | { evaluationId: string }
   | { runId: string }
   | { practiceId: string }
-  | { suggestionSetId: string };
+  | { suggestionSetId: string }
+  | { embeddingDiscoveryId: string };
 
 const STEP_QUEUE = "processing-step";
 /**
@@ -28,7 +30,7 @@ const STEP_QUEUE = "processing-step";
  * - urgent (10): short work someone is watching (a Practice's risk check,
  *   suggestions), which also has a worker slot of its own, so it never waits for
  *   a slow job to finish;
- * - processing (5): a new Discovery's steps and a URL's extraction run;
+ * - processing (5): a new Discovery's steps, its embedding, and a URL's extraction run;
  * - Evaluations (0).
  */
 const URGENT_PRIORITY = 10;
@@ -66,7 +68,9 @@ export function bossQueue(boss: PgBoss): ProcessingQueue {
               ? { practiceId: id }
               : options?.kind === "suggestions"
                 ? { suggestionSetId: id }
-                : { stepId: id };
+                : options?.kind === "embedding"
+                  ? { embeddingDiscoveryId: id }
+                  : { stepId: id };
       await boss.send(STEP_QUEUE, data, {
         ...(delay > 0 ? { startAfter: delay } : {}),
         priority: priorityOf(options?.kind),
@@ -86,6 +90,8 @@ export async function registerProcessingWorker(
   deps: ProcessingDependencies & {
     /** Sends the daily reminders; without it (no VAPID keys) none are sent. */
     push?: PushSender | undefined;
+    /** Computes embeddings (M3, P56); without it (EMBEDDINGS=off) none are made. */
+    embedder?: Embedder | undefined;
   }
 ): Promise<void> {
   await createProcessingQueues(boss);
@@ -115,6 +121,11 @@ export async function registerProcessingWorker(
         await deps.queue.send(id, { delaySeconds: retry.retryInSeconds, kind: "risk_check" });
       return;
     }
+    if ("embeddingDiscoveryId" in job.data) {
+      const { embedder } = deps;
+      if (embedder) await embedDiscovery({ ...deps, embedder }, job.data.embeddingDiscoveryId);
+      return;
+    }
     if ("suggestionSetId" in job.data) {
       const id = job.data.suggestionSetId;
       const retry = await runSuggestions(deps, id);
@@ -135,6 +146,9 @@ export async function registerProcessingWorker(
   await boss.schedule(SWEEP_QUEUE, "*/2 * * * *");
   await boss.work(SWEEP_QUEUE, async () => {
     await sweep(deps);
+    // Embeddings missing or stale, a page of the library at a time (M3, P62).
+    const { embedder } = deps;
+    if (embedder) await sweepEmbeddings({ ...deps, embedder });
     // Accounts whose 14-day deletion grace period is over (ticket 22).
     await purgeDueAccounts(deps);
     // Sign-in and reset attempts older than a day (ticket 03).

@@ -34,7 +34,7 @@ fly apps create life-library
 fly mpg create --name life-library-db --region yyz --plan dev-256
 ```
 
-In the Fly dashboard, open the cluster's Extensions page and enable **unaccent**. The first migration also runs `CREATE EXTENSION IF NOT EXISTS unaccent`. **(first run: check)** whether that is enough without the toggle.
+In the Fly dashboard, open the cluster's Extensions page and enable **unaccent** and **vector** (pgvector, for search by meaning, M3). The migrations also run `CREATE EXTENSION IF NOT EXISTS unaccent` and `... vector`. **(first run: check)** whether that is enough without the toggles; if the release command fails at `CREATE EXTENSION vector`, enable it on the Extensions page and deploy again.
 
 ```sh
 fly mpg attach <cluster-id> -a life-library        # sets the DATABASE_URL secret
@@ -130,7 +130,7 @@ The rollback runs the release command with the older image. The migrations alrea
 
 Restore into a **new, empty** database, check it, then switch the app over. `restore.sh` refuses to restore over the live database.
 
-1. Create the target database: `fly mpg create --name life-library-restore --region yyz --plan dev-256`, then enable **unaccent** on it (Extensions page).
+1. Create the target database: `fly mpg create --name life-library-restore --region yyz --plan dev-256`, then enable **unaccent** and **vector** on it (Extensions page).
 2. Give the backup app its address: `fly mpg attach <new-cluster-id> -a life-library-backup --variable-name RESTORE_DATABASE_URL`.
 3. Open a temporary shell with the backup tools: `fly console --config ops/backup/fly.toml`. **(first run: check)** that it runs the latest image; if it doesn't, add `--image registry.fly.io/life-library-backup:latest`.
 4. In that shell:
@@ -143,6 +143,19 @@ Restore into a **new, empty** database, check it, then switch the app over. `res
    `restore.sh` ends by printing row counts: users, captures, discoveries, claims and applied migrations. Compare them with the live database if it is still reachable.
 5. **For a test:** destroy the new cluster (`fly mpg destroy <new-cluster-id>`), then `fly secrets unset RESTORE_DATABASE_URL -a life-library-backup`.
 6. **For a real recovery:** point both apps at the new cluster. `fly secrets unset DATABASE_URL -a life-library`, then `fly mpg attach <new-cluster-id> -a life-library`, which restarts the Machines with the new secret. Do the same for `life-library-backup`.
+
+## Search by meaning (M3)
+
+Search by meaning, Related Discoveries and the way Ask My Library finds Discoveries all use embeddings (P53–P56). They are **off** by default, so hosting costs stay as in M1–M2: search then uses words only.
+
+**To turn it on**, in one deploy:
+
+1. In `fly.toml`, set `EMBEDDINGS = "on"` under `[env]`, and the worker's `[[vm]]` memory to `"1gb"` (about USD 3 a month more). The web Machine stays at 512 MB.
+2. `fly deploy`. The image already holds the model files, pinned and checked by `scripts/fetch-model.mjs`.
+3. `fly logs -a life-library`: the worker logs `retrieval.embeddings` with `setting: "on"`, then `retrieval.embeddings_swept` every two minutes while it embeds the existing library, up to 50 Discoveries a run.
+4. `fly machine status` for the worker: memory stays under 1 GB. **(first run: check)** how long the existing library takes, and the time per Discovery on the shared CPU.
+
+**To turn it off**, set `EMBEDDINGS = "off"` and the worker back to `"512mb"`, then deploy. The embeddings stay in the database and are used again if it is turned back on; a Discovery whose text changed meanwhile is caught by the sweep.
 
 ## Invite testers
 
@@ -170,6 +183,8 @@ Events that need attention:
 | `reminder.run` | Every 15 minutes: how many reminders were due, sent, gone (the device's subscription was deleted) and failed |
 | `reminder.send_failed` | A push service refused or didn't answer, with its HTTP status or error class. Not retried that day |
 | `reminder.disabled` | The VAPID keys aren't set, so no reminder is sent |
+| `retrieval.embeddings` | At worker start: whether search by meaning is `off`, `on` or `fake` |
+| `retrieval.embeddings_swept` | The sweep embedded Discoveries whose embedding was missing or stale: how many it checked and saved |
 | `account.purge_failed` | An account past its grace period couldn't be deleted. The next sweep retries it |
 | `mail.send_failed` | Resend refused or didn't answer (`status` or `category` says which). Check the API key and the domain in Resend |
 | `mail.not_sent` | `RESEND_API_KEY` or `MAIL_FROM` is missing: emails are not sent |

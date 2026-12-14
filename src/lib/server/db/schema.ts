@@ -20,6 +20,7 @@ import {
   timestamp,
   unique,
   uniqueIndex,
+  vector,
 } from "drizzle-orm/pg-core";
 
 /** Postgres full-text search document (ADR 0003). Written by triggers, never by the app. */
@@ -916,3 +917,43 @@ export const practiceSuggestionSets = pgTable(
     ),
   ]
 );
+
+/** The size of an embedding from multilingual-e5-small (P53). */
+export const EMBEDDING_DIMENSIONS = 384;
+
+/**
+ * A Discovery's meaning as an embedding (M3, P57), computed from its text and
+ * Summary. `textHash` says which text it was computed from, so a changed text or
+ * another model shows it is stale.
+ */
+export const discoveryEmbeddings = pgTable(
+  "discovery_embeddings",
+  {
+    discoveryId: text().primaryKey(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    embedding: vector({ dimensions: EMBEDDING_DIMENSIONS }).notNull(),
+    textHash: text().notNull(),
+    model: text().notNull(),
+    updatedAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.discoveryId, table.userId],
+      foreignColumns: [discoveries.id, discoveries.userId],
+    }).onDelete("cascade"),
+    // Searches compare exactly over one user's rows (M3 spec decision 2).
+    index().on(table.userId),
+  ]
+);
+
+/**
+ * Where the embedding sweep stopped walking the library (M3, P62): one row. It
+ * holds no user data, only the id of the last Discovery checked.
+ */
+export const embeddingSweep = pgTable("embedding_sweep", {
+  id: text().primaryKey(),
+  afterId: text(),
+  updatedAt: timestamp({ withTimezone: true }).notNull(),
+});
