@@ -49,6 +49,18 @@ export const echoProvider: ModelProvider = {
           : "low";
       return Promise.resolve({ ok: true, output: { risk_level, risk_uncertain: false }, usage });
     }
+    if (request.task === "ask_library") {
+      // An Answer from the first Discovery sent, so the flow can be tried without a model.
+      const first = /\[(d\d+)\] ([^\n]+)/.exec(between(request.prompt, "library"));
+      const output = first
+        ? {
+            covered: true,
+            answer: `A stand-in Answer from the development model, from: ${(first[2] ?? "").slice(0, 200)} [${first[1] ?? ""}]`,
+            cited: [first[1]],
+          }
+        : { covered: false, answer: "Your library doesn't cover this yet.", cited: [] };
+      return Promise.resolve({ ok: true, output, usage });
+    }
     if (request.task === "suggest_practices") {
       // One Habit from the first Claim sent, so the flow can be tried without a model.
       const first = /\[(k\d+)\] ([^\n]+?) \(risk:/.exec(between(request.prompt, "claims"));

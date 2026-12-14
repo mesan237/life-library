@@ -66,7 +66,14 @@ export type ProcessingQueue = {
     id: string,
     options?: {
       delaySeconds?: number;
-      kind?: "step" | "evaluation" | "extraction" | "risk_check" | "suggestions" | "embedding";
+      kind?:
+        | "step"
+        | "evaluation"
+        | "extraction"
+        | "risk_check"
+        | "suggestions"
+        | "embedding"
+        | "question";
     }
   ): Promise<void>;
 };

@@ -1,10 +1,11 @@
 <script lang="ts">
+  import AskPanel from "#lib/components/AskPanel.svelte";
   import LocalDate from "#lib/components/LocalDate.svelte";
   import { VERDICT_LABELS } from "#lib/verdict-wording.ts";
   import { resolve } from "$app/paths";
   import type { PageProps } from "./$types";
 
-  let { data }: PageProps = $props();
+  let { data, form }: PageProps = $props();
 
   const STATUS_LABELS = { unreviewed: "Unreviewed", kept: "Kept", archived: "Archived" } as const;
   const verdicts = Object.entries(VERDICT_LABELS);
@@ -52,6 +53,8 @@
 </svelte:head>
 
 <h1>Search</h1>
+
+<AskPanel ask={data.ask} {form} />
 
 <form method="GET" role="search">
   <label for="q">Search your library</label>

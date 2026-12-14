@@ -186,13 +186,19 @@ export async function searchDiscoveries(
   return { results: rows.slice(0, SEARCH_PAGE_SIZE), hasMore: rows.length > SEARCH_PAGE_SIZE };
 }
 
-/** For Retrieval (M3): the ids of the user's best `limit` word matches, best first. */
+/**
+ * For Retrieval (M3): the ids of the user's best `limit` word matches, best first.
+ * `anyWord` matches Discoveries with any of the words instead of all of them, for
+ * Ask My Library, whose questions are sentences.
+ */
 export async function rankWordMatches(
   { db }: { db: Database },
   userId: string,
-  options: { query: string; filters?: SearchFilters; limit: number }
+  options: { query: string; filters?: SearchFilters; limit: number; anyWord?: boolean }
 ): Promise<string[]> {
-  const query = options.query.trim();
+  const words = options.query.match(/[\p{L}\p{N}]+/gu) ?? [];
+  // websearch_to_tsquery reads "or" between words as OR; common words are dropped.
+  const query = options.anyWord ? words.join(" or ") : options.query.trim();
   const filters = options.filters ?? {};
   if (!query || filters.claimIds?.length === 0) return [];
   const { tsquery, withWords } = conditionsOf(db, userId, query, filters);

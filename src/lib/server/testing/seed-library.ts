@@ -6,6 +6,7 @@ import {
   accounts,
   aiUsage,
   discoveryEmbeddings,
+  libraryQuestions,
   evaluations,
   evidence,
   practiceSuggestionSets,
@@ -125,6 +126,17 @@ export async function seedLibrary(
     embedding: Array.from({ length: 384 }, (_, index) => (index === 0 ? 1 : 0)),
     textHash: `${marker}-hash`,
     model: "test",
+    updatedAt: clock.now(),
+  });
+  await db.insert(libraryQuestions).values({
+    id: randomUUID(),
+    userId,
+    question: `${marker} what helps sleep?`,
+    status: "completed",
+    answer: `${marker} An Answer [1]`,
+    citedIds: [discoveryId],
+    covered: true,
+    createdAt: clock.now(),
     updatedAt: clock.now(),
   });
   await db.insert(practiceSuggestionSets).values({
