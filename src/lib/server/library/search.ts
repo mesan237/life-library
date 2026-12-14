@@ -58,26 +58,20 @@ export function segmentsOf(marked: string): Segment[] {
   return segments;
 }
 
-/**
- * Searches the user's Discoveries (never anyone else's) by keywords and
- * filters. Keywords are matched under both the English and the French
- * dictionaries, accents removed, so "evenement" finds "événement". Without
- * keywords the filters alone apply, newest first; with them, best match first.
- */
-export async function searchDiscoveries(
-  { db }: { db: Database },
-  userId: string,
-  options: { query?: string | undefined; filters?: SearchFilters; page?: number }
-): Promise<SearchPage> {
-  const query = options.query?.trim() ?? "";
-  const filters = options.filters ?? {};
-  const page = Math.max(0, Math.floor(options.page ?? 0));
-  if (filters.claimIds?.length === 0) return { results: [], hasMore: false };
+type SearchOptions = {
+  query: string;
+  filters: SearchFilters;
+  /** Only these Discoveries (Retrieval asks for the rows of a merged list). */
+  ids?: string[] | undefined;
+  limit: number;
+  offset: number;
+};
 
+/** The filter conditions, and the keyword condition when there are keywords. */
+function conditionsOf(db: Database, userId: string, query: string, filters: SearchFilters) {
   const tsquery = sql`(websearch_to_tsquery('life_en', ${query}) || websearch_to_tsquery('life_fr', ${query}))`;
-  const conditions: Array<SQL | undefined> = [
+  const filtersOnly: Array<SQL | undefined> = [
     eq(discoveries.userId, userId),
-    query ? sql`${discoveries.searchDocument} @@ ${tsquery}` : undefined,
     filters.categoryId ? eq(discoveries.categoryId, filters.categoryId) : undefined,
     filters.sourceId ? eq(discoveries.sourceId, filters.sourceId) : undefined,
     filters.reviewStatus ? eq(discoveries.reviewStatus, filters.reviewStatus) : undefined,
@@ -111,13 +105,29 @@ export async function searchDiscoveries(
         )
       : undefined,
   ];
+  return {
+    tsquery,
+    filtersOnly,
+    withWords: [
+      ...filtersOnly,
+      query ? sql`${discoveries.searchDocument} @@ ${tsquery}` : undefined,
+    ],
+  };
+}
 
+/** The search rows, best word match first (or newest first without keywords). */
+async function searchRows(db: Database, userId: string, options: SearchOptions) {
+  const { query, filters } = options;
+  const { tsquery, filtersOnly, withWords } = conditionsOf(db, userId, query, filters);
   const text = sql<string>`coalesce(${discoveries.aiText}, ${captures.text}, '')`;
   const config = sql`(case coalesce(${discoveries.language}, ${users.preferredLanguage}) when 'fr' then 'life_fr' else 'life_en' end)::regconfig`;
   const marked = query
     ? sql<string>`ts_headline(${config}, ${text}, ${tsquery}, ${`StartSel=${START}, StopSel=${STOP}, HighlightAll=true`})`
     : text;
-
+  // Rows asked for by id are shown whether or not their words match (they may be meaning matches).
+  const where = options.ids
+    ? and(...filtersOnly, inArray(discoveries.id, options.ids))
+    : and(...withWords);
   const rows = await db
     .select({
       id: discoveries.id,
@@ -133,25 +143,112 @@ export async function searchDiscoveries(
     .innerJoin(categories, eq(discoveries.categoryId, categories.id))
     .innerJoin(users, eq(discoveries.userId, users.id))
     .leftJoin(sources, eq(discoveries.sourceId, sources.id))
-    .where(and(...conditions))
+    .where(where)
     .orderBy(
       ...(query ? [desc(sql`ts_rank(${discoveries.searchDocument}, ${tsquery})`)] : []),
       desc(discoveries.createdAt),
       desc(discoveries.id)
     )
-    .limit(SEARCH_PAGE_SIZE + 1)
-    .offset(page * SEARCH_PAGE_SIZE);
+    .limit(options.limit)
+    .offset(options.offset);
+  return rows.map((row): SearchResult => ({
+    id: row.id,
+    createdAt: row.createdAt,
+    author: row.aiText !== null ? "ai" : "user",
+    segments: segmentsOf(row.marked),
+    reviewStatus: row.reviewStatus,
+    categoryName: row.categoryName,
+    sourceName: row.sourceName,
+  }));
+}
 
-  return {
-    results: rows.slice(0, SEARCH_PAGE_SIZE).map((row) => ({
-      id: row.id,
-      createdAt: row.createdAt,
-      author: row.aiText !== null ? "ai" : "user",
-      segments: segmentsOf(row.marked),
-      reviewStatus: row.reviewStatus,
-      categoryName: row.categoryName,
-      sourceName: row.sourceName,
-    })),
-    hasMore: rows.length > SEARCH_PAGE_SIZE,
-  };
+/**
+ * Searches the user's Discoveries (never anyone else's) by keywords and
+ * filters. Keywords are matched under both the English and the French
+ * dictionaries, accents removed, so "evenement" finds "événement". Without
+ * keywords the filters alone apply, newest first; with them, best match first.
+ */
+export async function searchDiscoveries(
+  { db }: { db: Database },
+  userId: string,
+  options: { query?: string | undefined; filters?: SearchFilters; page?: number }
+): Promise<SearchPage> {
+  const query = options.query?.trim() ?? "";
+  const filters = options.filters ?? {};
+  const page = Math.max(0, Math.floor(options.page ?? 0));
+  if (filters.claimIds?.length === 0) return { results: [], hasMore: false };
+  const rows = await searchRows(db, userId, {
+    query,
+    filters,
+    limit: SEARCH_PAGE_SIZE + 1,
+    offset: page * SEARCH_PAGE_SIZE,
+  });
+  return { results: rows.slice(0, SEARCH_PAGE_SIZE), hasMore: rows.length > SEARCH_PAGE_SIZE };
+}
+
+/** For Retrieval (M3): the ids of the user's best `limit` word matches, best first. */
+export async function rankWordMatches(
+  { db }: { db: Database },
+  userId: string,
+  options: { query: string; filters?: SearchFilters; limit: number }
+): Promise<string[]> {
+  const query = options.query.trim();
+  const filters = options.filters ?? {};
+  if (!query || filters.claimIds?.length === 0) return [];
+  const { tsquery, withWords } = conditionsOf(db, userId, query, filters);
+  const rows = await db
+    .select({ id: discoveries.id })
+    .from(discoveries)
+    .where(and(...withWords))
+    .orderBy(
+      desc(sql`ts_rank(${discoveries.searchDocument}, ${tsquery})`),
+      desc(discoveries.createdAt),
+      desc(discoveries.id)
+    )
+    .limit(options.limit);
+  return rows.map((row) => row.id);
+}
+
+/**
+ * For Retrieval (M3): the ids of the user's Discoveries that pass the filters,
+ * or null when no filter is set (every Discovery passes).
+ */
+export async function filteredDiscoveryIds(
+  { db }: { db: Database },
+  userId: string,
+  filters: SearchFilters
+): Promise<string[] | null> {
+  if (Object.values(filters).every((value) => value === undefined)) return null;
+  if (filters.claimIds?.length === 0) return [];
+  const { filtersOnly } = conditionsOf(db, userId, "", filters);
+  const rows = await db
+    .select({ id: discoveries.id })
+    .from(discoveries)
+    .where(and(...filtersOnly));
+  return rows.map((row) => row.id);
+}
+
+/**
+ * For Retrieval (M3): the search rows of some of the user's Discoveries, in the
+ * order given, with the keywords highlighted where they match.
+ */
+export async function searchResultsFor(
+  { db }: { db: Database },
+  userId: string,
+  ids: string[],
+  query: string
+): Promise<SearchResult[]> {
+  if (ids.length === 0) return [];
+  const rows = await searchRows(db, userId, {
+    query: query.trim(),
+    filters: {},
+    ids,
+    limit: ids.length,
+    offset: 0,
+  });
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  return ids.flatMap((id) => {
+    const row = byId.get(id);
+    return row ? [row] : [];
+  });
 }

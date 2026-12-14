@@ -5,10 +5,10 @@ import {
   listSources,
   listTags,
   REVIEW_STATUSES,
-  searchDiscoveries,
   type ReviewStatus,
   type SearchFilters,
 } from "#lib/server/library/index.ts";
+import { searchLibrary } from "#lib/server/retrieval/index.ts";
 import { VERDICT_LABELS } from "#lib/verdict-wording.ts";
 import type { PageServerLoad } from "./$types";
 
@@ -17,10 +17,13 @@ const isVerdict = (value: string | null): value is Verdict =>
 const isStatus = (value: string | null): value is ReviewStatus =>
   value !== null && (REVIEW_STATUSES as readonly string[]).includes(value);
 
-/** A GET search (UX spec §3.9): the address holds the query, so results can be bookmarked. */
+/**
+ * A GET search (UX spec §3.9, §8.1): the address holds the query, so results can
+ * be bookmarked. Words and meaning in one list when search by meaning is on (P58).
+ */
 export const load: PageServerLoad = async ({ locals, url }) => {
   const user = requireUser(locals);
-  const { db } = await getApp();
+  const { db, embedQuery } = await getApp();
   const params = url.searchParams;
   const query = (params.get("q") ?? "").slice(0, 200);
   const verdict = params.get("verdict");
@@ -41,8 +44,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
   };
   const searched = query !== "" || Object.values(filters).some((value) => value !== undefined);
   const results = searched
-    ? await searchDiscoveries({ db }, user.id, { query, filters, page })
-    : { results: [], hasMore: false };
+    ? await searchLibrary({ db, embedQuery }, user.id, { query, filters, page })
+    : { results: [], hasMore: false, byMeaning: false };
 
   return {
     query,

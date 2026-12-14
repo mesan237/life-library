@@ -93,6 +93,16 @@ export const variables = defineEnvVars({
       'Where the model files are, with EMBEDDINGS=on: the folder that holds "Xenova/multilingual-e5-small". Default "models", filled by npm run model:fetch',
     schema: z.string().optional(),
   },
+  EMBEDDINGS_SECRET: {
+    description:
+      'Search by meaning with real Postgres: the secret the web app sends to the worker\'s embedding endpoint. A Fly secret, needed when EMBEDDINGS is "on"; without it, search uses words only',
+    schema: z.string().min(32).optional(),
+  },
+  EMBEDDINGS_URL: {
+    description:
+      "The worker's embedding endpoint. Default on Fly: http://worker.process.<app>.internal:8081; elsewhere http://127.0.0.1:8081",
+    schema: z.url().optional(),
+  },
   TEST_CLOCK: {
     description:
       'End-to-end tests only: "1" lets POST /api/test/clock move the signed-in user\'s clock forward for Practices. Never set it in production',

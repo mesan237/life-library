@@ -40,6 +40,9 @@
     Turning it off: new Discoveries won't be processed and nothing is sent to AI or search services.
     Everything you've already got stays. When you turn AI back on, earlier Discoveries are processed
     only if you retry them.
+    {#if data.searchByMeaning}
+      Search by meaning and Related Discoveries keep working, because they run on our own server.
+    {/if}
   </p>
 
   <label for="language">Language for AI text</label>
