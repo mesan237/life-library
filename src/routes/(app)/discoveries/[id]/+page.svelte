@@ -151,6 +151,32 @@
   {/if}
 </section>
 
+{#if data.related.length > 0}
+  <section aria-labelledby="related-title">
+    <h2 id="related-title">Related Discoveries</h2>
+    <ul class="related">
+      {#each data.related as related (related.id)}
+        <li>
+          <a href={resolve("/(app)/discoveries/[id]", { id: related.id })}>
+            <span class="related-text">
+              {related.segments.map((segment) => segment.text).join("")}
+            </span>
+            <span class="hint related-meta">
+              <span>{related.categoryName}</span>
+              {#if related.sourceName}
+                <span aria-hidden="true">·</span>
+                <span>{related.sourceName}</span>
+              {/if}
+              <span aria-hidden="true">·</span>
+              <LocalDate date={related.createdAt} />
+            </span>
+          </a>
+        </li>
+      {/each}
+    </ul>
+  </section>
+{/if}
+
 <section aria-labelledby="practices-title">
   <h2 id="practices-title">Practices</h2>
   {#if data.practices.length > 0}
@@ -647,5 +673,32 @@
     display: inline-flex;
     align-items: center;
     min-height: 44px;
+  }
+  .related {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+  .related li + li {
+    border-top: 1px solid var(--border);
+  }
+  .related a {
+    display: block;
+    padding: 0.75rem 0;
+    color: var(--text);
+    text-decoration: none;
+  }
+  .related-text {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+  .related-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
   }
 </style>
